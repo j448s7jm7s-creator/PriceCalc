@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "type": "article",
+  "data": {
+    "id": "demo-rail-c",
+    "name": "Демонстрационен водач C",
+    "catalogId": "demo-catalog",
+    "catalogName": "Синтетичен каталог",
+    "code": "SYN-C",
+    "individualNetPriceCents": 1600
+  }
+}

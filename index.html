@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="bg">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181815" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>PriceCalc</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
+  <link rel="apple-touch-icon" href="./icons/apple-touch.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#search">
+      <img src="./icons/icon-192.png" width="42" height="42" alt="">
+      <span>PriceCalc<small>Ценови каталози</small></span>
+    </a>
+    <nav aria-label="Основна навигация">
+      <a href="#search"><span class="icon search" aria-hidden="true"></span>Търсене</a>
+      <a href="#catalogs"><span class="icon catalogs" aria-hidden="true"></span>Каталози</a>
+      <a href="#comparisons"><span class="icon comparisons" aria-hidden="true"></span>Сравнения</a>
+      <a href="#statistics"><span class="icon statistics" aria-hidden="true"></span>Статистики</a>
+      <a href="#settings"><span class="icon settings" aria-hidden="true">⚙︎</span>Настройки</a>
+    </nav>
+    <div class="sidebar-foot"><span class="dot"></span>Локално работно пространство</div>
+  </aside>
+  <main>
+    <div class="workspace">
+      <header class="topbar"><span id="location">Търсене</span><div class="topbar-actions"><select id="price-mode" aria-label="Режим на цените">
+        <option value="gross">С ДДС</option><option value="net">Без ДДС</option>
+      </select><span id="offline" role="status">Подготовка за офлайн работа…</span></div></header>
+      <p class="notice" id="notice" role="status" hidden></p>
+      <section id="screen" aria-labelledby="heading"><h1 id="heading">Търсене в каталозите</h1></section>
+    </div>
+  </main>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form>
+      <h2 id="import-title">Импорт на каталог</h2>
+      <label>Файл XLSX или CSV<input id="import-file" type="file" accept=".xlsx,.csv"></label>
+      <label hidden>Лист<select id="import-sheet"></select></label>
+      <label>Каталог<select id="import-catalog"></select></label>
+      <label>Име на новия каталог<input id="import-name" maxlength="250"></label>
+      <label class="checkbox" hidden><input id="import-eur" type="checkbox"> Потвърждавам, че цените в Excel са в EUR</label>
+      <p id="import-status" role="status" hidden></p>
+      <div id="import-preview"></div>
+      <div class="actions"><button type="button" class="secondary" id="import-close">Затвори</button><button type="submit" id="import-confirm" disabled>Запиши импорта</button></div>
+    </form>
+  </dialog>
+  <dialog id="details" aria-labelledby="details-title">
+    <div id="article-details"></div>
+    <form method="dialog" class="actions"><button>Затвори</button></form>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="record-form">
+      <h2 id="editor-title"></h2>
+      <label>Наименование<input id="record-name" name="name" required maxlength="250"></label>
+      <label id="code-field">Артикулен номер<input name="code" maxlength="100"></label>
+      <label id="price-field">Цена (EUR)<input name="price" inputmode="decimal" placeholder="0,00" pattern="[0-9]+([.,][0-9]{1,2})?" maxlength="15"></label>
+      <details id="more-fields" hidden><summary>Допълнителни полета</summary><div id="extra-fields"></div></details>
+      <p id="form-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" class="secondary" id="cancel">Отказ</button><button type="submit">Запази</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

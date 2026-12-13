@@ -1,0 +1,678 @@
+import {readWorkspace, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
+import {articleFields, eurosToCents, priceFields} from './import-model.js';
+import {describeKind, previewPrices, setupImport} from './import-ui.js';
+
+import {createSearch} from './search-ui.js';
+import {discountBasisPoints, priceQuote, validDiscount} from './search-prices.js';
+import {createComparisonUI} from './comparison-ui.js';
+import {moventoNominalLength} from './movento-dimensions.js';
+import {createStatisticsUI} from './statistics-ui.js';
+import {createJSONUI} from './portable-ui.js';
+import {renderImage, safeURL} from './portable-safety.js';
+import {backupSettings} from './backup-ui.js';
+import {setupUpdates} from './update-ui.js';
+
+const screens = {
+  search: 'Търсене',
+  catalogs: 'Каталози',
+  comparisons: 'Сравнения',
+  statistics: 'Статистики',
+  settings: 'Настройки',
+};
+const screen = document.querySelector('#screen');
+const notice = document.querySelector('#notice');
+const dialog = document.querySelector('#editor');
+const form = document.querySelector('#record-form');
+const formError = document.querySelector('#form-error');
+const offline = document.querySelector('#offline');
+const currency = new Intl.NumberFormat('bg-BG', {style: 'currency', currency: 'EUR'});
+let state;
+let catalogId;
+let edit;
+let cached = false;
+const extraFields = document.querySelector('#extra-fields');
+const detailDialog = document.querySelector('#details');
+const editors = new Map();
+for (const [field, label] of Object.entries({...articleFields, ...priceFields})) {
+  if (field === 'priceCents') continue;
+  const wrapper = document.createElement('label');
+  wrapper.textContent = label;
+  const input = document.createElement('input');
+  if (Object.hasOwn(priceFields, field) || field === 'discount') input.inputMode = 'decimal';
+  wrapper.append(input);
+  extraFields.append(wrapper);
+  editors.set(field, input);
+}
+
+const openImport = setupImport({
+  getCatalogs: () => state?.catalogs ?? [],
+  async onComplete(result) {
+    state = await readWorkspace();
+    catalogId = result.id;
+    render();
+    notice.textContent = 'Импортът е записан · нови ' + result.created +
+      ' · обновени ' + result.updated + ' · без промяна ' + result.unchanged;
+    notice.hidden = false;
+  },
+});
+
+function node(tag, className = '', content = '') {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = content;
+  return element;
+}
+
+function icon(name) {
+  const element = node('span', 'icon ' + name, name === 'settings' ? '⚙︎' : '');
+  element.setAttribute('aria-hidden', 'true');
+  return element;
+}
+
+function button(label, action, className = '') {
+  const element = node('button', className, label);
+  element.type = 'button';
+  element.addEventListener('click', action);
+  return element;
+}
+
+function intro(title, subtitle, action, target = screen) {
+  const heading = node('h1', '', title);
+  heading.id = 'heading';
+  const header = node('div', 'page-heading');
+  const copy = node('div');
+  copy.append(heading);
+  if (subtitle) copy.append(node('p', 'muted', subtitle));
+  header.append(copy);
+  if (action) header.append(action);
+  target.append(header);
+}
+
+function empty(symbol, title, copy, action) {
+  const panel = node('div', 'empty panel');
+  const badge = node('div', 'empty-icon');
+  badge.append(icon(symbol));
+  panel.append(badge, node('h2', '', title), node('p', 'muted', copy));
+  if (action) panel.append(action);
+  return panel;
+}
+
+function actionLink(label, route) {
+  const link = node('a', 'button', label);
+  link.href = '#' + route;
+  return link;
+}
+
+function showArticle(article) {
+  const panel = document.querySelector('#article-details');
+  const title = node('h2', '', article.name);
+  title.id = 'details-title';
+  panel.replaceChildren(title, node('p', 'muted', describeKind(article.kind)));
+  const properties = {
+    family: 'Продуктова група', articleNumber: 'Артикулен номер', manufacturerCode: 'Blum Stock Code',
+    manufacturerInd: 'Blum IND', externalId: 'Nomenclature ID', ...articleFields,
+  };
+  const fields = {...article, articleNumber: article.code};
+  for (const [key, label] of Object.entries(properties)) {
+    if (fields[key] != null && fields[key] !== '' && !Array.isArray(fields[key])) panel.append(node('p', '', label + ' · ' + fields[key]));
+  }
+  const catalog = state.catalogs.find(item => item.id === article.catalogId);
+  if (catalog) panel.append(node('p', 'muted', 'Каталог · ' + catalog.name));
+  const latest = article.pricesUpdatedAt ?? article.updatedAt;
+  if (latest) panel.append(node('p', 'muted', 'Последна актуализация · ' + new Date(latest).toLocaleDateString('bg-BG')));
+  const pricing = node('div', 'article-quote');
+  pricing.append(renderQuote(article, catalog),
+    button('Отстъпка за артикула', () => openDiscount(article, catalog), 'secondary'));
+  panel.append(pricing);
+  const nominalLength = moventoNominalLength(article);
+  if (nominalLength) {
+    const source = node('a', 'movento-source', 'Таблица на Blum');
+    source.href = 'https://publications.blum.com/2026/catalogue/en/420/';
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    const detail = node('p', '', 'Номинална дължина · ' + nominalLength + ' · ');
+    detail.append(source);
+    panel.append(detail);
+  }
+  const prices = previewPrices(article);
+  if (prices) panel.append(node('p', 'pricing-details', prices));
+  if (article.priceSource) panel.append(node('p', 'muted', 'Източник на цената · ' + article.priceSource));
+  if (article.grossPriceCalculated) panel.append(node('p', 'muted', 'Клиентската цена с ДДС е изчислена с 20%.'));
+  if (article.quoteQuantity > 0) panel.append(node('p', 'muted', 'Количество във формуляра · ' + article.quoteQuantity));
+  if (article.volumeRule) panel.append(node('p', '', 'Обемна отстъпка · ' +
+    (article.volumeRule.rate * 100).toLocaleString('bg-BG') + '% от ' + article.volumeRule.threshold + ' бр.'));
+  if (article.breakdownNetPriceCents != null) panel.append(node('p', '', 'Сбор на компонентите без ДДС · ' +
+    currency.format(article.breakdownNetPriceCents / 100)));
+  if (article.components?.length) {
+    panel.append(node('h3', '', 'Компоненти'));
+    const list = node('ul', 'panel records');
+    for (const component of article.components) {
+      const row = node('li');
+      const information = node('div', 'record-title');
+      information.append(node('strong', '', component.name ?? component.code),
+        node('small', 'muted', [component.orderCode || component.code, component.quantity + ' бр.'].join(' · ')));
+      row.append(information);
+      const partPrices = [];
+      for (const [field, label] of [['listNetPriceCents', 'Каталожна без ДДС'],
+        ['individualNetPriceCents', 'Индивидуална без ДДС'], ['lineNetPriceCents', 'За количеството без ДДС']]) {
+        if (component[field] != null) partPrices.push(label + ' ' + currency.format(component[field] / 100));
+      }
+      if (partPrices.length) information.append(node('small', 'muted', partPrices.join(' · ')));
+      list.append(row);
+    }
+    panel.append(list);
+  }
+  if (Array.isArray(article.images)) {
+    for (const image of article.images) {
+      const figure = node('figure', 'stat-image');
+      try { renderImage(figure, image, article.name); panel.append(figure); } catch { /* legacy image data */ }
+    }
+  }
+  if (Array.isArray(article.links)) {
+    for (const address of article.links) {
+      try {
+        const link = node('a', 'external-document-link', address);
+        link.href = safeURL(address);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        panel.append(link, node('small', 'muted', 'Външен линк'));
+      } catch { panel.append(node('p', 'muted', address)); }
+    }
+  }
+  jsonExchange.actions(panel, () => ({type: 'article', record: article, catalog}), {catalogId: article.catalogId});
+  if (!detailDialog.open) detailDialog.showModal();
+}
+
+function articleList(articles, editable) {
+  const pageSize = 50;
+  let page = 0;
+  const panel = node('div');
+  const controls = node('div', 'pagination');
+  const selection = node('div', 'selection-bar');
+  const selectionLabel = node('span');
+  const updateSelection = () => {
+    selectionLabel.textContent = 'Маркирани · ' + marked.size;
+    selection.hidden = !marked.size;
+  };
+  selection.append(selectionLabel,
+    button('Добави към сравнение', addMarked),
+    button('Изчисти маркираните', () => {
+      marked.clear();
+      for (const checkbox of panel.querySelectorAll('input[type="checkbox"]')) checkbox.checked = false;
+      updateSelection();
+    }, 'back'));
+  const selectionOptions = {
+    selected: marked,
+    select(id, checked) {
+      if (checked) marked.add(id);
+      else marked.delete(id);
+      updateSelection();
+    },
+  };
+  const renderPage = () => {
+    const list = articlePage(articles.slice(page * pageSize, (page + 1) * pageSize), editable, selectionOptions);
+    updateSelection();
+    panel.replaceChildren(selection, list);
+    if (articles.length <= pageSize) return;
+    previous.disabled = page === 0;
+    next.disabled = (page + 1) * pageSize >= articles.length;
+    index.textContent = (page * pageSize + 1) + '–' + Math.min((page + 1) * pageSize, articles.length) + ' от ' + articles.length;
+    panel.append(controls);
+  };
+  const previous = button('← Предишни', () => { page--; renderPage(); }, 'secondary');
+  const next = button('Следващи →', () => { page++; renderPage(); }, 'secondary');
+  const index = node('span', 'muted');
+  controls.append(previous, index, next);
+  renderPage();
+  return panel;
+}
+
+const eur = cents => currency.format(cents / 100);
+const discountFormat = new Intl.NumberFormat('bg-BG', {style: 'percent', maximumFractionDigits: 2});
+
+function renderQuote(article, catalog, mode = state.priceMode) {
+  const price = priceQuote(article, mode, catalog?.quoteDiscountBps);
+  const value = node('div', 'record-price quote-price');
+  if (price.regular && (price.regular.amount !== price.amount || price.discountBps != null)) {
+    const regular = 'Редовна ' + eur(price.regular.amount) + (price.regular.taxed ? '' : ' · неуточнен ДДС');
+    value.append(node('small', 'muted quote-regular', regular));
+  }
+  if (price.discountBps != null) {
+    value.append(node('small', 'quote-discount', 'Отстъпка ' + discountFormat.format(price.discountBps / 10000)));
+  }
+  if (price.amount === 0) {
+    value.append(node('strong', 'price-inactive', 'Нулева цена'), node('small', 'muted', price.description));
+  } else if (price.amount == null) {
+    value.append(node('small', 'muted price-inactive', price.description));
+  } else {
+    value.append(node('strong', 'price', eur(price.amount)), node('small', 'muted', price.description));
+  }
+  if (price.estimate && price.individual != null) {
+    value.append(node('small', 'muted quote-official', 'Официална индивидуална ' + eur(price.individual)));
+  } else if (price.manual != null && !price.estimate) {
+    value.append(node('small', 'muted', 'Няма редовна цена за преизчисляване'));
+  }
+  return value;
+}
+
+function openDiscount(article, catalog) {
+  const target = article ?? catalog;
+  const dialog = node('dialog', 'comparison-dialog discount-dialog');
+  dialog.setAttribute('aria-labelledby', 'discount-title');
+  const form = node('form');
+  const heading = node('h2', '', article ? 'Отстъпка за артикула' : 'Отстъпка за каталога');
+  heading.id = 'discount-title';
+  const label = node('label', '', 'Ориентировъчна отстъпка (%)');
+  const input = node('input');
+  input.inputMode = 'decimal';
+  input.maxLength = 6;
+  input.setAttribute('aria-label', 'Ориентировъчна отстъпка (%)');
+  input.value = validDiscount(target.quoteDiscountBps) ? (target.quoteDiscountBps / 100).toLocaleString('bg-BG') : '';
+  label.append(input);
+  const explanation = article ? 'Празно поле използва отстъпката на каталога. Нула отменя отстъпката на каталога за този артикул.' :
+    'Важи за артикулите без собствена ориентировъчна отстъпка. Празно поле премахва отстъпката на каталога.';
+  const preview = node('div', 'discount-preview');
+  const error = node('p', 'notice');
+  error.setAttribute('role', 'alert');
+  const actions = node('div', 'actions');
+  const save = node('button', '', 'Запази отстъпката');
+  save.type = 'submit';
+  let committing = false;
+  actions.append(button('Отказ', () => { if (!committing) dialog.close(); }, 'secondary'), save);
+  form.append(heading, node('p', 'muted', target.name), label, node('small', 'muted', explanation), preview, error, actions);
+  dialog.append(form);
+  const example = article ?? state.articles.find(item => item.catalogId === catalog.id &&
+    !validDiscount(item.quoteDiscountBps) && priceQuote(item, state.priceMode).regular?.taxed);
+  preview.hidden = !example;
+  function refreshPreview() {
+    try {
+      const rate = discountBasisPoints(input.value);
+      error.hidden = true;
+      save.disabled = false;
+      if (example) {
+        const sample = article ? {...example, quoteDiscountBps: rate} : example;
+        const scope = article ? catalog : {...catalog, quoteDiscountBps: rate};
+        preview.replaceChildren(node('span', 'muted', article ? 'Преглед' : 'Пример · ' + example.name),
+          renderQuote(sample, scope));
+      }
+    } catch (problem) {
+      preview.replaceChildren();
+      error.textContent = problem.message;
+      error.hidden = false;
+      save.disabled = true;
+    }
+  }
+  input.addEventListener('input', refreshPreview);
+  dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
+  dialog.addEventListener('close', () => dialog.remove(), {once: true});
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled || committing) return;
+    committing = true;
+    input.disabled = save.disabled = true;
+    try {
+      await saveQuoteDiscount(article ? 'articles' : 'catalogs', target.id, discountBasisPoints(input.value));
+      state = await readWorkspace();
+      dialog.close();
+      render();
+      if (article && detailDialog.open) {
+        const updated = state.articles.find(item => item.id === article.id);
+        if (updated) showArticle(updated);
+      }
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      input.disabled = save.disabled = false;
+    } finally {
+      committing = false;
+    }
+  });
+  document.body.append(dialog);
+  refreshPreview();
+  dialog.showModal();
+}
+
+function articlePage(articles, editable, searchOptions) {
+  const list = node('ul', 'panel records');
+  for (const article of articles) {
+    const row = node('li');
+    const copy = node('div', 'record-title');
+    const catalog = state.catalogs.find(item => item.id === article.catalogId);
+    const code = article.orderCode || article.code;
+    const specifications = [article.specifications, article.dimensions || moventoNominalLength(article)]
+      .filter(Boolean).join(' · ');
+    const details = [code, article.kind && describeKind(article.kind), editable ? '' : catalog?.name]
+      .filter(Boolean).join(' · ');
+    if (searchOptions) {
+      const pick = node('input', 'pick-article');
+      pick.type = 'checkbox';
+      pick.checked = searchOptions.selected.has(article.id);
+      pick.setAttribute('aria-label', 'Маркирай ' + article.name);
+      pick.addEventListener('change', () => searchOptions.select(article.id, pick.checked));
+      row.append(pick);
+      if (!editable) row.classList.add('search-row');
+      else row.classList.add('catalog-selection-row');
+    }
+    copy.append(button(article.name, () => showArticle(article), 'record-link'));
+    if (specifications || article.subcategory) copy.append(node('small', 'muted row-spec', specifications || article.subcategory));
+    if (details) copy.append(node('small', 'muted row-meta', details));
+    row.append(copy);
+    row.append(renderQuote(article, catalog));
+    if (editable) row.append(button('Редактирай', () => openEditor('articles', article), 'secondary'));
+    list.append(row);
+  }
+  return list;
+}
+
+const jsonExchange = createJSONUI({
+  node, button, notify,
+  async onImport(saved) {
+    state = await readWorkspace();
+    if (detailDialog.open) detailDialog.close();
+    const first = saved[0];
+    const route = first.type === 'comparison' ? '#comparisons/' + first.id :
+      first.type === 'statistic' ? '#statistics/' + first.id : '#catalogs';
+    if (route === '#catalogs') catalogId = first.catalogId ?? first.id;
+    if (location.hash === route) render();
+    else location.hash = route;
+    notify('Импортирани JSON документи · ' + saved.length);
+  },
+});
+const statisticsUI = createStatisticsUI({
+  node, button, intro, refresh: render, notify, jsonActions: jsonExchange.actions,
+});
+
+function notify(message) {
+  notice.textContent = message;
+  notice.hidden = false;
+}
+
+const marked = new Set();
+const comparisons = createComparisonUI({
+  node, button, intro, refresh: render, getMode: () => state.priceMode, notify, jsonActions: jsonExchange.actions,
+});
+
+function addMarked() {
+  const articles = new Map(state.articles.map(article => [article.id, article]));
+  return comparisons.addFromCatalog([...marked].map(id => articles.get(id)).filter(Boolean));
+}
+
+const search = createSearch({
+  node, button, icon, selected: marked, addSelected: addMarked,
+  recent: () => state.recentSearches,
+  saveRecent(value) {
+    state.recentSearches = value;
+    saveSetting('recentSearches', value).catch(reportError);
+  },
+  getMode: () => state.priceMode,
+  onError: message => reportError(new Error(message)),
+  showResults(container, articles, options) {
+    let list;
+    if (articles.length) list = articlePage(articles, false, options);
+    else if (!state.articles.length) list = empty('catalogs', 'Все още няма артикули',
+      'Създай каталог и добави първия си артикул.', actionLink('Към каталозите', 'catalogs'));
+    else list = empty('search', 'Няма съвпадения', options.filtered ?
+      'Промени търсенето или филтрите.' : 'Провери наименованието, размера или кода.');
+    container.replaceChildren(list);
+  },
+});
+
+function renderSearch() {
+  intro('Търсене в каталозите', 'Търси по име, характеристика, размер или код.');
+  search.render(screen, state);
+}
+
+function renderCatalogs() {
+  const catalog = state.catalogs.find(item => item.id === catalogId);
+  if (catalog) {
+    screen.append(button('← Всички каталози', () => {
+      catalogId = undefined;
+      render();
+    }, 'back'));
+    const articles = state.articles.filter(item => item.catalogId === catalog.id);
+    const actions = node('div', 'actions');
+    actions.append(button('Импорт', () => openImport(catalog.id), 'secondary'),
+      button('Отстъпка за каталога', () => openDiscount(null, catalog), 'secondary'),
+      button('+ Нов артикул', () => openEditor('articles')));
+    jsonExchange.actions(actions, () => ({type: 'catalog', record: catalog, articles}), {catalogId: catalog.id});
+    const latest = catalog.pricesUpdatedAt ?? (catalog.importSource ?
+      articles.reduce((date, article) => (article.updatedAt ?? '') > date ? article.updatedAt : date, '') : null);
+    const description = [articles.length + ' артикула',
+      latest && 'Последна актуализация ' + new Date(latest).toLocaleDateString('bg-BG'),
+      validDiscount(catalog.quoteDiscountBps) && 'Ориентировъчна отстъпка ' +
+        discountFormat.format(catalog.quoteDiscountBps / 10000)].filter(Boolean).join(' · ');
+    intro(catalog.name, description, actions);
+    screen.append(articles.length ? articleList(articles, true) :
+      empty('catalogs', 'Каталогът е празен', 'Добави артикул, за да го намираш в общото търсене.'));
+    return;
+  }
+  const actions = node('div', 'actions');
+  actions.append(button('Импорт', () => openImport(), 'secondary'),
+    button('+ Нов каталог', () => openEditor('catalogs')));
+  jsonExchange.actions(actions, null);
+  intro('Каталози', 'Организирай артикулите си в отделни ценови каталози.', actions);
+  if (!state.catalogs.length) {
+    screen.append(empty('catalogs', 'Все още няма каталози', 'Започни с каталог за доставчик или група артикули.'));
+    return;
+  }
+  const list = node('ul', 'panel records');
+  const counts = new Map();
+  for (const article of state.articles) counts.set(article.catalogId, (counts.get(article.catalogId) ?? 0) + 1);
+  for (const item of [...state.catalogs].sort((a, b) => a.name.localeCompare(b.name, 'bg'))) {
+    const row = node('li');
+    const label = button(item.name, () => {
+      catalogId = item.id;
+      render();
+    }, 'record-link');
+    const count = counts.get(item.id) ?? 0;
+    row.append(label, node('small', 'muted', count + ' артикула'),
+      button('Преименувай', () => openEditor('catalogs', item), 'secondary'));
+    list.append(row);
+  }
+  screen.append(list);
+}
+
+function renderSettings() {
+  intro('Настройки', 'Външен вид, валута и локално съхранение.');
+  const panel = node('div', 'panel settings-panel');
+  const label = node('label', '', 'Външен вид');
+  const select = node('select');
+  for (const [value, name] of [['system', 'Като системата'], ['light', 'Светъл'], ['dark', 'Тъмен']]) {
+    const option = node('option', '', name);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = state.theme;
+  select.addEventListener('change', async () => {
+    select.disabled = true;
+    try {
+      await saveTheme(select.value);
+      state.theme = select.value;
+      applyTheme();
+    } catch (error) {
+      select.value = state.theme;
+      reportError(error);
+    } finally {
+      select.disabled = false;
+    }
+  });
+  label.append(select);
+  const currencyRow = node('div', 'setting-row');
+  currencyRow.append(node('span', '', 'Основна валута'), node('strong', '', 'EUR'));
+  const storage = node('div', 'setting-row');
+  storage.append(node('span', '', 'Съхранение'), node('strong', '', 'На това устройство'));
+  panel.append(label, currencyRow, storage);
+  screen.append(panel);
+  backupSettings(screen, {node, button, notify, async onRestore() {
+    state = await readWorkspace();
+    catalogId = undefined;
+    marked.clear();
+    applyTheme();
+    render();
+  }});
+  updates.render(screen);
+  jsonExchange.downloads(screen);
+}
+
+
+const modeSelect = document.querySelector('#price-mode');
+modeSelect.addEventListener('change', async () => {
+  if (!state) return;
+  const previous = state.priceMode;
+  const mode = modeSelect.value;
+  state.priceMode = mode;
+  modeSelect.disabled = true;
+  refreshPriceMode();
+  try {
+    await saveSetting('priceMode', mode);
+  } catch (error) {
+    state.priceMode = previous;
+    modeSelect.value = previous;
+    refreshPriceMode();
+    reportError(error);
+  } finally {
+    modeSelect.disabled = false;
+  }
+});
+
+function refreshPriceMode() {
+  if (location.hash === '#catalogs') render();
+  else search.refreshPrices();
+}
+
+function render() {
+  const [route, ...parts] = location.hash.slice(1).split('/');
+  const page = Object.hasOwn(screens, route) ? route : 'search';
+  document.querySelector('#location').textContent = screens[page];
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (state) modeSelect.value = state.priceMode;
+  modeSelect.hidden = page === 'comparisons' || page === 'statistics';
+  screen.replaceChildren();
+  if (!state) {
+    intro(screens[page], 'Зареждане на локалните данни…');
+    return;
+  }
+  switch (page) {
+    case 'catalogs': renderCatalogs(); break;
+    case 'settings': renderSettings(); break;
+    case 'comparisons': comparisons.render(screen, parts); break;
+    case 'statistics': statisticsUI.render(screen, parts); break;
+    default: renderSearch();
+  }
+}
+
+function openEditor(store, record) {
+  const article = store === 'articles';
+  edit = {store, id: record?.id, catalogId, record};
+  form.reset();
+  document.querySelector('#more-fields').hidden = !article;
+  document.querySelector('#more-fields').open = false;
+  for (const [field, input] of editors) {
+    const current = record?.[field];
+    input.readOnly = Array.isArray(current);
+    input.value = Array.isArray(current) ? current.length + ' записа от JSON' :
+      current == null ? '' : String(Object.hasOwn(priceFields, field) ? current / 100 : current);
+  }
+  formError.hidden = true;
+  document.querySelector('#editor-title').textContent = article
+    ? (record ? 'Редактиране на артикул' : 'Нов артикул')
+    : (record ? 'Преименуване на каталог' : 'Нов каталог');
+  document.querySelector('#code-field').hidden = !article;
+  document.querySelector('#price-field').hidden = !article;
+  form.elements.name.value = record?.name ?? '';
+  form.elements.code.value = record?.code ?? '';
+  form.elements.price.value = record?.priceCents == null ? '' : (record.priceCents / 100).toFixed(2);
+  dialog.showModal();
+  form.elements.name.focus();
+}
+
+document.querySelector('#cancel').addEventListener('click', () => dialog.close());
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const {store, id, catalogId: parent, record} = edit;
+  const fields = {name: form.elements.name.value.trim()};
+  const price = form.elements.price.value;
+  if (store === 'articles') {
+    const [euros, cents = ''] = price.split(/[.,]/);
+    fields.catalogId = parent;
+    fields.code = form.elements.code.value.trim();
+    if (price || record?.priceCents != null) {
+      fields.priceCents = price ? Number(euros) * 100 + Number(cents.padEnd(2, '0')) : null;
+    }
+    for (const [field, input] of editors) {
+      if (input.readOnly) continue;
+      const value = input.value.trim();
+      if (!value && record?.[field] == null) continue;
+      try {
+        if (Object.hasOwn(priceFields, field)) fields[field] = value ? eurosToCents(value) : null;
+        else if (field === 'discount') {
+          const number = Number(value.replace(',', '.'));
+          if (!Number.isFinite(number) || number < 0 || number > 100) throw new Error('Въведи отстъпка между 0 и 100%.');
+          fields[field] = value ? number : null;
+        } else fields[field] = value;
+      } catch (error) {
+        formError.textContent = (priceFields[field] ?? articleFields[field]) + ' · ' + error.message;
+        formError.hidden = false;
+        return;
+      }
+    }
+  }
+  if (!fields.name || (fields.priceCents != null && !Number.isSafeInteger(fields.priceCents))) {
+    formError.textContent = fields.name ? 'Въведи валидна цена.' : 'Въведи наименование.';
+    formError.hidden = false;
+    return;
+  }
+  const submit = form.querySelector('[type=submit]');
+  submit.disabled = true;
+  try {
+    await saveRecord(store, fields, id);
+    dialog.close();
+    state = await readWorkspace();
+    render();
+  } catch (error) {
+    formError.textContent = error.message || 'Записът е неуспешен.';
+    formError.hidden = false;
+    if (!dialog.open) reportError(error);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+}
+
+function reportError(error) {
+  notice.textContent = 'Грешка при достъп до локалните данни. ' + (error.message ?? '');
+  notice.hidden = false;
+}
+
+function updateOfflineStatus() {
+  offline.textContent = cached
+    ? (navigator.onLine ? 'Готово за офлайн работа' : 'Офлайн режим')
+    : 'Подготовка за офлайн работа…';
+}
+
+window.addEventListener('hashchange', render);
+window.addEventListener('online', updateOfflineStatus);
+window.addEventListener('offline', updateOfflineStatus);
+
+readWorkspace().then(workspace => {
+  state = workspace;
+  applyTheme();
+  render();
+}).catch(reportError);
+
+const updates = setupUpdates({
+  node, button,
+  onReady() {
+    cached = true;
+    updateOfflineStatus();
+  },
+  onUnavailable(insecure) {
+    offline.textContent = insecure ? 'Офлайн режимът изисква HTTPS' : 'Офлайн режимът е недостъпен';
+  },
+});

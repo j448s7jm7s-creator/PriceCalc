@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pricecalc.example/schemas/v1/article.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "type": {
+      "const": "article"
+    },
+    "data": {
+      "$ref": "common.schema.json#/$defs/article"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "type",
+    "data"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,10 @@
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.zip
+private/
+imports/
+/dist/
+/_site/
+/release/

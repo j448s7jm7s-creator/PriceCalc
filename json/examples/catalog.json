@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "type": "catalog",
+  "data": {
+    "id": "demo-catalog",
+    "name": "Синтетичен каталог",
+    "articles": [
+      {
+        "id": "demo-rail-a",
+        "name": "Демонстрационен водач A 500 мм",
+        "code": "SYN-A500",
+        "orderCode": "00012",
+        "manufacturer": "Учебен производител",
+        "supplier": "Примерен доставчик",
+        "category": "Водачи",
+        "dimensions": "500 мм",
+        "individualNetPriceCents": 1250,
+        "individualGrossPriceCents": 1500
+      },
+      {
+        "id": "demo-rail-b",
+        "name": "Демонстрационен водач B 500 мм",
+        "code": "SYN-B500",
+        "kind": "component",
+        "individualNetPriceCents": 1480,
+        "individualGrossPriceCents": 1776
+      }
+    ]
+  }
+}

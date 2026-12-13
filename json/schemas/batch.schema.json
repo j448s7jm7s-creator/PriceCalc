@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pricecalc.example/schemas/v1/batch.schema.json",
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "catalog.schema.json"
+          },
+          {
+            "$ref": "article.schema.json"
+          },
+          {
+            "$ref": "comparison.schema.json"
+          },
+          {
+            "$ref": "statistic.schema.json"
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "type": {
+          "const": "batch"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "catalog.schema.json"
+              },
+              {
+                "$ref": "article.schema.json"
+              },
+              {
+                "$ref": "comparison.schema.json"
+              },
+              {
+                "$ref": "statistic.schema.json"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

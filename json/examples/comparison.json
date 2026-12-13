@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "type": "comparison",
+  "data": {
+    "id": "demo-comparison",
+    "title": "Водачи 500 мм",
+    "subtitle": "Синтетични оферти",
+    "date": "2026-01-15",
+    "source": "Демонстрационни данни",
+    "notes": "Всички стойности са измислени.",
+    "folderPath": [
+      "Примери",
+      "Цени"
+    ],
+    "tags": [
+      "пример",
+      "500 мм"
+    ],
+    "currency": "EUR",
+    "mode": "gross",
+    "sort": "low",
+    "measure": "unit",
+    "baselineId": "line-a",
+    "visible": {
+      "totals": true,
+      "differences": true,
+      "spread": false
+    },
+    "items": [
+      {
+        "id": "line-a",
+        "name": "Демонстрационен водач A 500 мм",
+        "prices": {
+          "net": 1250,
+          "gross": 1500
+        },
+        "quantityMilli": 2000,
+        "product": {
+          "code": "SYN-A500",
+          "orderCode": "00012"
+        }
+      },
+      {
+        "id": "line-b",
+        "name": "Демонстрационен водач B 500 мм",
+        "prices": {
+          "net": 1480,
+          "gross": 1776
+        },
+        "quantityMilli": 1000
+      },
+      {
+        "id": "line-other",
+        "name": "Алтернативна доставка",
+        "prices": {
+          "net": 2050,
+          "gross": null
+        },
+        "note": "Посочена е само цена без ДДС."
+      }
+    ]
+  }
+}

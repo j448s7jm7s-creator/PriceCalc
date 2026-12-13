@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "type": "batch",
+  "data": [
+    {
+      "schemaVersion": 1,
+      "type": "catalog",
+      "data": {
+        "id": "demo-catalog",
+        "name": "Синтетичен каталог",
+        "articles": [
+          {
+            "id": "demo-rail-a",
+            "name": "Демонстрационен водач A 500 мм",
+            "code": "SYN-A500",
+            "orderCode": "00012",
+            "manufacturer": "Учебен производител",
+            "supplier": "Примерен доставчик",
+            "category": "Водачи",
+            "dimensions": "500 мм",
+            "individualNetPriceCents": 1250,
+            "individualGrossPriceCents": 1500
+          },
+          {
+            "id": "demo-rail-b",
+            "name": "Демонстрационен водач B 500 мм",
+            "code": "SYN-B500",
+            "kind": "component",
+            "individualNetPriceCents": 1480,
+            "individualGrossPriceCents": 1776
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "type": "article",
+      "data": {
+        "id": "demo-rail-c",
+        "name": "Демонстрационен водач C",
+        "catalogId": "demo-catalog",
+        "catalogName": "Синтетичен каталог",
+        "code": "SYN-C",
+        "individualNetPriceCents": 1600
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "type": "comparison",
+      "data": {
+        "id": "demo-comparison",
+        "title": "Водачи 500 мм",
+        "subtitle": "Синтетични оферти",
+        "date": "2026-01-15",
+        "source": "Демонстрационни данни",
+        "notes": "Всички стойности са измислени.",
+        "folderPath": [
+          "Примери",
+          "Цени"
+        ],
+        "tags": [
+          "пример",
+          "500 мм"
+        ],
+        "currency": "EUR",
+        "mode": "gross",
+        "sort": "low",
+        "measure": "unit",
+        "baselineId": "line-a",
+        "visible": {
+          "totals": true,
+          "differences": true,
+          "spread": false
+        },
+        "items": [
+          {
+            "id": "line-a",
+            "name": "Демонстрационен водач A 500 мм",
+            "prices": {
+              "net": 1250,
+              "gross": 1500
+            },
+            "quantityMilli": 2000,
+            "product": {
+              "code": "SYN-A500",
+              "orderCode": "00012"
+            }
+          },
+          {
+            "id": "line-b",
+            "name": "Демонстрационен водач B 500 мм",
+            "prices": {
+              "net": 1480,
+              "gross": 1776
+            },
+            "quantityMilli": 1000
+          },
+          {
+            "id": "line-other",
+            "name": "Алтернативна доставка",
+            "prices": {
+              "net": 2050,
+              "gross": null
+            },
+            "note": "Посочена е само цена без ДДС."
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "type": "statistic",
+      "data": {
+        "id": "demo-statistic",
+        "title": "Работилница · показатели",
+        "subtitle": "Синтетични данни",
+        "date": "2026-01-15",
+        "source": "Учебен пример",
+        "tags": [
+          "пример",
+          "работилница"
+        ],
+        "folderPath": [
+          "Примери",
+          "Производство"
+        ],
+        "blocks": [
+          {
+            "type": "title",
+            "text": "Производствени показатели"
+          },
+          {
+            "type": "subtitle",
+            "text": "Отделни мерни единици"
+          },
+          {
+            "type": "text",
+            "text": "**Преглед на работата**\n- Показателите са синтетични.\n- Нулата е измерена стойност.\nВиж [учебния линк](https://example.com/)."
+          },
+          {
+            "type": "horizontal",
+            "title": "Нетна енергия",
+            "unit": "kWh",
+            "values": [
+              {
+                "label": "Възстановена",
+                "value": -6.5,
+                "color": "#80A8AA"
+              },
+              {
+                "label": "Начално измерване",
+                "value": 0
+              },
+              {
+                "label": "Използвана",
+                "value": 17.25
+              }
+            ]
+          },
+          {
+            "type": "vertical",
+            "title": "Отклонение по размер",
+            "unit": "мм",
+            "values": [
+              {
+                "label": "Период 1",
+                "value": -1.25
+              },
+              {
+                "label": "Период 2",
+                "value": 0
+              },
+              {
+                "label": "Период 3",
+                "value": 2.4
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "title": "Дневна промяна",
+            "unit": "часове",
+            "values": [
+              {
+                "label": "Период 1",
+                "value": 0.5
+              },
+              {
+                "label": "Период 2",
+                "value": -1
+              },
+              {
+                "label": "Период 3",
+                "value": 0
+              },
+              {
+                "label": "Период 4",
+                "value": 3.75
+              }
+            ]
+          },
+          {
+            "type": "pie",
+            "title": "Материал",
+            "unit": "кг",
+            "values": [
+              {
+                "label": "Период 1",
+                "value": 4.5
+              },
+              {
+                "label": "Период 2",
+                "value": 2.25
+              },
+              {
+                "label": "Период 3",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "title": "Контрол на партидата",
+            "columns": [
+              "Показател",
+              "Стойност",
+              "Проверен"
+            ],
+            "rows": [
+              [
+                "Време",
+                9.5,
+                true
+              ],
+              [
+                "Нетна промяна",
+                -2,
+                true
+              ],
+              [
+                "Следващо измерване",
+                null,
+                false
+              ]
+            ]
+          },
+          {
+            "type": "image",
+            "alt": "Две демонстрационни жълти ленти",
+            "caption": "Вграден PNG",
+            "image": {
+              "kind": "local",
+              "mime": "image/png",
+              "data": "iVBORw0KGgoAAAANSUhEUgAAABwAAAASCAIAAADHZSmzAAAAKElEQVR4nGP4+vEp1RHDEDT06qYYCtGooUM39gc+SY0aOsxif7AbCgDtHvnF4oVGzAAAAABJRU5ErkJggg=="
+            }
+          },
+          {
+            "type": "link",
+            "label": "Външен източник",
+            "url": "https://example.com/"
+          },
+          {
+            "type": "divider"
+          }
+        ]
+      }
+    }
+  ]
+}
