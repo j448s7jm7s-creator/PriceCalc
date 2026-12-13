@@ -80,7 +80,8 @@ export function saveSetting(key, value) {
 }
 
 export function saveRecord(store, fields, id) {
-  return transact([store], 'readwrite', transaction => {
+  const newArticle = store === 'articles' && !id;
+  return transact(newArticle ? [store, 'catalogs'] : [store], 'readwrite', transaction => {
     const records = transaction.objectStore(store);
     const updatedAt = new Date().toISOString();
     if (id) {
@@ -93,7 +94,14 @@ export function saveRecord(store, fields, id) {
         records.put({...previous.result, ...fields, updatedAt, revision: crypto.randomUUID()});
       };
     } else {
-      records.add({...fields, id: crypto.randomUUID(), createdAt: updatedAt, updatedAt});
+      const add = () => records.add({...fields, id: crypto.randomUUID(), createdAt: updatedAt, updatedAt});
+      if (newArticle) {
+        const catalog = transaction.objectStore('catalogs').get(fields.catalogId);
+        catalog.onsuccess = () => {
+          if (catalog.result) add();
+          else transaction.abort();
+        };
+      } else add();
     }
     return () => undefined;
   });
@@ -106,6 +114,23 @@ export function saveQuoteDiscount(store, id, quoteDiscountBps) {
     request.onsuccess = () => {
       if (!request.result) transaction.abort();
       else records.put({...request.result, quoteDiscountBps, revision: crypto.randomUUID()});
+    };
+    return () => undefined;
+  });
+}
+
+export function deleteCatalog(id) {
+  return transact(['catalogs', 'articles'], 'readwrite', transaction => {
+    const articles = transaction.objectStore('articles');
+    const request = articles.index('catalogId').openKeyCursor(id);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        articles.delete(cursor.primaryKey);
+        cursor.continue();
+      } else {
+        transaction.objectStore('catalogs').delete(id);
+      }
     };
     return () => undefined;
   });

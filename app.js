@@ -1,4 +1,4 @@
-import {readWorkspace, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
+import {deleteCatalog, readWorkspace, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
 import {articleFields, eurosToCents, priceFields} from './import-model.js';
 import {describeKind, previewPrices, setupImport} from './import-ui.js';
 
@@ -422,6 +422,19 @@ function renderSearch() {
   search.render(screen, state);
 }
 
+async function confirmCatalogDeletion(catalog) {
+  if (!window.confirm('Да изтрия ли „' + catalog.name + '“ и всички негови артикули? Запазените сравнения остават достъпни.')) return;
+  try {
+    await deleteCatalog(catalog.id);
+    state = await readWorkspace();
+    if (catalogId === catalog.id) catalogId = undefined;
+    render();
+    notify('Каталогът е изтрит.');
+  } catch (error) {
+    reportError(error);
+  }
+}
+
 function renderCatalogs() {
   const catalog = state.catalogs.find(item => item.id === catalogId);
   if (catalog) {
@@ -433,6 +446,7 @@ function renderCatalogs() {
     const actions = node('div', 'actions');
     actions.append(button('Импорт', () => openImport(catalog.id), 'secondary'),
       button('Отстъпка за каталога', () => openDiscount(null, catalog), 'secondary'),
+      button('Изтрий каталога', () => confirmCatalogDeletion(catalog), 'secondary'),
       button('+ Нов артикул', () => openEditor('articles')));
     jsonExchange.actions(actions, () => ({type: 'catalog', record: catalog, articles}), {catalogId: catalog.id});
     const latest = catalog.pricesUpdatedAt ?? (catalog.importSource ?
@@ -466,7 +480,8 @@ function renderCatalogs() {
     }, 'record-link');
     const count = counts.get(item.id) ?? 0;
     row.append(label, node('small', 'muted', count + ' артикула'),
-      button('Преименувай', () => openEditor('catalogs', item), 'secondary'));
+      button('Преименувай', () => openEditor('catalogs', item), 'secondary'),
+      button('Изтрий каталога', () => confirmCatalogDeletion(item), 'secondary'));
     list.append(row);
   }
   screen.append(list);
