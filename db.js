@@ -143,7 +143,7 @@ export function readCatalogArticles(catalogId) {
   });
 }
 
-export async function commitImport({rows, sourceId, catalogId, name, fingerprint}) {
+export async function commitImport({rows, sourceId, catalogId, name, fingerprint, excelMapping}) {
   let failure;
   try {
     return await transact(['catalogs', 'articles'], 'readwrite', transaction => {
@@ -169,8 +169,9 @@ export async function commitImport({rows, sourceId, catalogId, name, fingerprint
             const plan = planImport(rows, previous.result, sourceId);
             if (plan.fingerprint !== fingerprint) throw new Error('Данните са променени. Прегледай импорта отново.');
             const now = new Date().toISOString();
-            if (!catalogId) catalogs.add({id, name, importSource: sourceId, createdAt: now, updatedAt: now, pricesUpdatedAt: now});
-            else if (plan.changes.length) catalogs.put({...target.result, pricesUpdatedAt: now});
+            if (!catalogId) catalogs.add({id, name, importSource: sourceId, createdAt: now, updatedAt: now, pricesUpdatedAt: now, ...(excelMapping && {excelMapping})});
+            else if (plan.changes.length || excelMapping) catalogs.put({...target.result,
+              ...(plan.changes.length && {pricesUpdatedAt: now}), ...(excelMapping && {excelMapping})});
             for (const {previous: old, fields} of plan.changes) {
               const articleId = old?.id ?? crypto.randomUUID();
               const article = {

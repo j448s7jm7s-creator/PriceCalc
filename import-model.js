@@ -46,10 +46,15 @@ export function planImport(rows, existing, sourceId) {
   const authoritative = sourceId === 'gstroy-blum-v20';
   const bySource = new Map();
   const byArticle = new Map();
+  const standardByName = new Map();
   for (const article of existing) {
     if (article.importKey) bySource.set(article.importKey, article);
     const key = articleKey(article);
     byArticle.set(key, byArticle.has(key) ? null : article);
+    if (article.importKey?.startsWith('standard:')) {
+      const name = normalizeKey(article.name);
+      standardByName.set(name, standardByName.has(name) ? null : article);
+    }
   }
   const changes = [];
   const conflicts = [];
@@ -69,7 +74,14 @@ export function planImport(rows, existing, sourceId) {
       conflicts.push({source, message: 'Няколко възможни записа. Използвай еднозначен идентификатор или код.'});
       continue;
     }
-    const previous = matched ?? keyed;
+    const name = normalizeKey(data.name);
+    const previous = matched ?? keyed ?? (sourceId === 'standard' && keyed === undefined ?
+      (key.startsWith('name:') ? standardByName.get(name) : bySource.get('standard:name:' + name)) : null);
+    if (previous === null && sourceId === 'standard' && key.startsWith('name:') &&
+        standardByName.get(name) === null) {
+      conflicts.push({source, message: 'Няколко записа с това име. Посочи колоната с артикулните номера.'});
+      continue;
+    }
     if (previous && claimed.has(previous.id)) {
       conflicts.push({source, message: 'Повече от един ред се отнася до същия локален запис.'});
       continue;

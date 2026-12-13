@@ -1,3 +1,4 @@
+import {mappingFields} from './import-adapters.js';
 import {commitImport, readCatalogArticles} from './db.js';
 import {planImport, priceFields, priceSnapshot} from './import-model.js';
 
@@ -10,7 +11,9 @@ export function describeKind(kind) {
 
 export function previewPrices(data) {
   return Object.entries(priceSnapshot(data))
-    .map(([field, amount]) => priceFields[field] + ' ' + format.format(amount / 100)).join(' · ');
+    .map(([field, amount]) => (data.unit === 'бр.' && ['priceCents', 'grossPriceCents'].includes(field) ?
+      'Цена на брой' + (field === 'grossPriceCents' ? ' с ДДС' : '') : priceFields[field]) +
+      ' ' + format.format(amount / 100)).join(' · ');
 }
 
 export function setupImport({onComplete, getCatalogs}) {
@@ -30,6 +33,71 @@ export function setupImport({onComplete, getCatalogs}) {
   let snapshot;
   let fixedCatalog;
   let busy = false;
+  let mappingRequest = 0;
+  let mappedTable;
+  let activeMapping;
+  const mapper = document.createElement('details');
+  addText(mapper, 'summary', 'Съпоставяне на Excel колоните');
+  const headerLabel = addText(mapper, 'label', 'Ред със заглавията');
+  const headerInput = document.createElement('input');
+  headerInput.type = 'number';
+  headerInput.min = '1';
+  headerLabel.append(headerInput);
+  const links = document.createElement('div');
+  mapper.append(links);
+  preview.before(mapper);
+  mapper.hidden = true;
+
+  function requestMapping(headerOnly = false) {
+    snapshot = undefined;
+    mappedTable = undefined;
+    submit.disabled = true;
+    preview.replaceChildren();
+    message('Подготвя се прегледът…');
+    worker.postMessage({request: ++mappingRequest, sheet: workbook.tables[Number(table.value)].name,
+      ...(headerOnly ? {headerRow: Number(headerInput.value)} : {mapping: activeMapping})});
+  }
+
+  function drawColumns(descriptor, saved) {
+    headerInput.value = descriptor.headerRow;
+    headerInput.max = descriptor.lastRow;
+    const signature = JSON.stringify(descriptor.columns.map(({index, label}) => [index, label]));
+    const retained = saved?.sheet === workbook.tables[Number(table.value)].name &&
+      saved.headerRow === descriptor.headerRow && saved.signature === signature ? saved.fields : null;
+    const fields = Object.fromEntries(descriptor.columns.map(({index, field}) => [index, retained ? (retained[index] || '') : field]));
+    activeMapping = {sheet: workbook.tables[Number(table.value)].name, headerRow: descriptor.headerRow, signature, fields};
+    links.replaceChildren();
+    for (const column of descriptor.columns) {
+      const row = addText(links, 'label', column.letter + (column.label ? ' · ' + column.label : ''));
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', 'Колона ' + column.letter);
+      select.append(new Option('Пропусни', ''), ...Object.entries(mappingFields).map(([field, label]) => new Option(label, field)));
+      select.value = fields[column.index];
+      select.addEventListener('change', () => {
+        fields[column.index] = select.value;
+        requestMapping();
+      });
+      row.append(select);
+    }
+    if (!Object.values(fields).includes('name')) mapper.open = true;
+    requestMapping();
+  }
+
+  function chooseMapping() {
+    const descriptor = workbook.tables[Number(table.value)];
+    const saved = getCatalogs().find(item => item.id === catalog.value)?.excelMapping;
+    const signature = JSON.stringify(descriptor.columns.map(({index, label}) => [index, label]));
+    if (saved?.sheet === descriptor.name && saved.headerRow !== descriptor.headerRow) {
+      headerInput.value = saved.headerRow;
+      requestMapping(true);
+    } else {
+      drawColumns(descriptor, saved?.signature === signature ? saved : null);
+    }
+  }
+
+  headerInput.addEventListener('change', () => {
+    if (workbook?.mapping) requestMapping(true);
+  });
 
   function message(text) {
     status.textContent = text;
@@ -52,8 +120,8 @@ export function setupImport({onComplete, getCatalogs}) {
     message('');
     name.closest('label').hidden = Boolean(catalog.value);
     currency.closest('label').hidden = !workbook?.confirmCurrency;
-    if (!workbook) return;
-    const selected = workbook.tables[Number(table.value)];
+    if (!workbook || (workbook.mapping && !mappedTable)) return;
+    const selected = workbook.mapping ? mappedTable : workbook.tables[Number(table.value)];
     const target = catalog.value;
     const previous = target ? await readCatalogArticles(target) : [];
     if (session?.request !== request || !dialog.open) return;
@@ -98,12 +166,14 @@ export function setupImport({onComplete, getCatalogs}) {
     }
 
     snapshot = {rows: selected.rows, sourceId: workbook.sourceId, catalogId: target || undefined,
-      fingerprint: plan.fingerprint};
+      fingerprint: plan.fingerprint, excelMapping: workbook.mapping ? activeMapping : undefined};
+    const mappingChanged = workbook.mapping && validRows.length &&
+      JSON.stringify(getCatalogs().find(item => item.id === target)?.excelMapping) !== JSON.stringify(activeMapping);
     if (workbook.confirmCurrency && issues.length) {
       message('Има грешки в данните на GStroy. Импортът е спрян до проверка на източника.');
     } else {
       if (issues.length) message('Записите с грешки ще бъдат пропуснати.');
-      submit.disabled = busy || !plan.changes.length || (workbook.confirmCurrency && !currency.checked);
+      submit.disabled = busy || (!plan.changes.length && !mappingChanged) || (workbook.confirmCurrency && !currency.checked);
     }
   }
 
@@ -115,6 +185,9 @@ export function setupImport({onComplete, getCatalogs}) {
     worker?.terminate();
     worker = undefined;
     workbook = undefined;
+    mappedTable = undefined;
+    mapper.hidden = true;
+    mapper.open = false;
     currency.checked = false;
     table.closest('label').hidden = true;
     refresh();
@@ -128,8 +201,22 @@ export function setupImport({onComplete, getCatalogs}) {
       current.terminate();
     };
     current.onmessage = ({data}) => {
-      current.terminate();
       if (worker !== current) return;
+      if (data.request) {
+        if (data.request !== mappingRequest) return;
+        if (data.error) {
+          mapper.open = true;
+          message(data.error);
+        } else if (data.result.columns) {
+          const saved = getCatalogs().find(item => item.id === catalog.value)?.excelMapping;
+          drawColumns(data.result, saved);
+        } else {
+          mappedTable = data.result;
+          refresh();
+        }
+        return;
+      }
+      if (!data.mapping) current.terminate();
       if (data.error) {
         message(data.error);
         return;
@@ -145,12 +232,22 @@ export function setupImport({onComplete, getCatalogs}) {
         if (existing) catalog.value = existing.id;
       }
       if (!catalog.value) name.value = suggestedName;
-      refresh();
+      mapper.hidden = !data.mapping;
+      if (data.mapping) {
+        const saved = getCatalogs().find(item => item.id === catalog.value)?.excelMapping;
+        const savedSheet = data.tables.findIndex(item => item.name === saved?.sheet);
+        if (savedSheet >= 0) table.value = savedSheet;
+        chooseMapping();
+      } else refresh();
     };
     current.postMessage(selected);
   });
 
-  for (const field of [table, catalog, currency]) field.addEventListener('change', refresh);
+  for (const field of [table, catalog]) field.addEventListener('change', () => {
+    if (workbook?.mapping) chooseMapping();
+    else refresh();
+  });
+  currency.addEventListener('change', refresh);
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => {
@@ -168,6 +265,7 @@ export function setupImport({onComplete, getCatalogs}) {
       return;
     }
     busy = true;
+    mapper.inert = true;
     for (const field of [submit, close, file, table, catalog, name, currency]) field.disabled = true;
     try {
       const result = await commitImport({...snapshot, name: catalogName});
@@ -177,6 +275,7 @@ export function setupImport({onComplete, getCatalogs}) {
       message(error.message);
     } finally {
       busy = false;
+      mapper.inert = false;
       for (const field of [close, file, table, name, currency]) field.disabled = false;
       catalog.disabled = Boolean(fixedCatalog);
       if (dialog.open) {
@@ -191,6 +290,7 @@ export function setupImport({onComplete, getCatalogs}) {
   return function open(targetId) {
     session = {};
     workbook = undefined;
+    mapper.hidden = true;
     fixedCatalog = targetId;
     dialog.querySelector('form').reset();
     catalog.replaceChildren(new Option('Нов каталог', ''), ...getCatalogs().map(item => new Option(item.name, item.id)));

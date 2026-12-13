@@ -245,7 +245,7 @@ function renderQuote(article, catalog, mode = state.priceMode) {
   } else if (price.amount == null) {
     value.append(node('small', 'muted price-inactive', price.description));
   } else {
-    value.append(node('strong', 'price', eur(price.amount)), node('small', 'muted', price.description));
+    value.append(node('strong', 'price', eur(price.amount) + (article.unit === 'бр.' ? ' / бр.' : '')), node('small', 'muted', price.description));
   }
   if (price.estimate && price.individual != null) {
     value.append(node('small', 'muted quote-official', 'Официална индивидуална ' + eur(price.individual)));

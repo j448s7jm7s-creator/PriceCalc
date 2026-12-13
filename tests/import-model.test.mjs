@@ -42,3 +42,12 @@ test('treats repeating GStroy codes as separate variants through the supplier ID
   existing[0].revision = 'other-tab';
   assert.notEqual(planImport(rows, existing, sourceId).fingerprint, changed.fingerprint);
 });
+
+test('standard import upgrades a name-only record when a product code is mapped later', () => {
+  const prior = {id: 'local', name: 'Проба', importKey: 'standard:name:проба'};
+  const rows = [{source: 'Лист · ред 2', data: {name: 'Проба', code: '0001', grossPriceCents: 250}}];
+  const plan = planImport(rows, [prior], 'standard');
+  assert.equal(plan.updated, 1);
+  assert.equal(plan.created, 0);
+  assert.equal(plan.changes[0].previous.id, 'local');
+});
