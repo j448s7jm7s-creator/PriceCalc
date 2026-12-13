@@ -102,3 +102,29 @@ test('indexes the documented runner length on linked MOVENTO kits and keeps mode
   assert.deepEqual(matrix.search({query: 'movento 510'}).ids, []);
   assert.deepEqual(matrix.search({query: '760H5500B'}).ids, ['SYN-550']);
 });
+
+test('narrows unfinished words and short dimensions without relaxing completed dimensions or codes', () => {
+  const values = [
+    {id: 'hk', name: 'AVENTOS HK TOP'},
+    {id: 'hf1', name: 'AVENTOS HF1'},
+    {id: 'hf10', name: 'AVENTOS HF10'},
+    {id: 'hf2', name: 'AVENTOS HF2'},
+    {id: 'hs', name: 'AVENTOS HS'},
+    {id: '500', name: 'MOVENTO 500 мм', code: 'SYN500'},
+    {id: '550', name: 'MOVENTO 550 мм', code: 'SYN550'},
+  ];
+  const sample = new SearchIndex(projectArticles(values), []);
+  const search = (query, submitted = false) => sample.search({query, submitted}).ids.sort();
+  for (const query of ['aventos h', 'авентос х', 'aventos h top']) {
+    assert.ok(search(query).includes('hk'), query);
+  }
+  for (const query of ['aventos hk t', 'aventos hk to', 'aventos hk top']) {
+    assert.deepEqual(search(query), ['hk']);
+  }
+  assert.deepEqual(search('aventos hf 1'), ['hf1', 'hf10']);
+  assert.deepEqual(search('aventos hf 1', true), ['hf1']);
+  assert.deepEqual(search('movento 5'), ['500', '550']);
+  assert.deepEqual(search('movento 50'), ['500']);
+  assert.deepEqual(search('movento 500'), ['500']);
+  for (const query of ['movento 50 ', 'movento 50 мм', 'SYN5']) assert.deepEqual(search(query), []);
+});

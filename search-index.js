@@ -48,7 +48,7 @@ const dimensionGroup = new RegExp(
 );
 const dimensionSeparator = /\s*x\s*/g;
 
-function parse(value, dimensionField = false) {
+function parse(value, dimensionField = false, indexVariants = false) {
   const terms = new Set();
   const dimensions = new Set();
   const source = String(value ?? '').replace(/(\d)\s*[хx×]\s*(?=\d)/gi, '$1x');
@@ -71,6 +71,12 @@ function parse(value, dimensionField = false) {
       if (dimensionField) dimensions.add(scalar);
     } else if (/\d/.test(match[0])) {
       terms.add('!' + match[0]);
+      // Product names can join a short series and its variant, for example HF1.
+      const variant = indexVariants && /^([a-z]{1,3})(\d{1,2})$/.exec(match[0]);
+      if (variant) {
+        terms.add(variant[1]);
+        terms.add('#' + Number(variant[2]));
+      }
     } else {
       for (const word of match[0].match(simpleWords) ?? []) terms.add(synonyms.get(word) ?? word);
     }
@@ -155,7 +161,7 @@ export class SearchIndex {
       const dimensions = new Set();
       const addText = (text, weight, inferDimensions = false, dimensionsField = false) => {
         if (!text) return;
-        const parsed = parse(text, dimensionsField);
+        const parsed = parse(text, dimensionsField, true);
         for (const term of parsed.terms) addPosting(this.words, term, id, weight);
         if (inferDimensions) for (const dimension of parsed.dimensions) dimensions.add(dimension);
       };
@@ -180,10 +186,12 @@ export class SearchIndex {
       };
     });
     this.vocabulary = [...this.words.keys()].filter(word => /^[a-z]+$/.test(word));
+    this.numbers = [...this.words.keys()].filter(word => /^#\d+(?:\.\d+)?$/.test(word));
   }
 
-  matches(term) {
-    if (this.expansions.has(term)) return this.expansions.get(term);
+  matches(term, partialNumber = false) {
+    const key = partialNumber ? 'prefix:' + term : term;
+    if (this.expansions.has(key)) return this.expansions.get(key);
     const result = new Map();
     const add = (word, score) => {
       for (const [id, weight] of this.words.get(word) ?? []) {
@@ -191,7 +199,10 @@ export class SearchIndex {
       }
     };
     add(term, 9);
-    if (/^[a-z]{2,}$/.test(term)) {
+    if (partialNumber) {
+      for (const word of this.numbers) if (word !== term && word.startsWith(term)) add(word, 6);
+    }
+    if (/^[a-z]+$/.test(term)) {
       for (const word of this.vocabulary) {
         if (word === term) continue;
         if (word.startsWith(term)) add(word, 6);
@@ -201,14 +212,18 @@ export class SearchIndex {
       }
     }
     if (this.expansions.size >= 64) this.expansions.delete(this.expansions.keys().next().value);
-    this.expansions.set(term, result);
+    this.expansions.set(key, result);
     return result;
   }
 
-  search({query = '', filters = {}, mode = 'gross', sort = 'best', page = 0, pageSize = 50} = {}) {
+  search({query = '', filters = {}, mode = 'gross', sort = 'best', page = 0, pageSize = 50, submitted = false} = {}) {
     const terms = queryTerms(query);
     const direct = this.codes.get(literal(query));
-    const postings = terms.map(term => this.matches(term)).sort((a, b) => a.size - b.size);
+    // A short, trailing number in a text query can be the start of a dimension.
+    // Submitted queries, explicit units and complete three-digit lengths stay exact.
+    const shortNumber = !submitted && /\s([1-9]\d?)$/.exec(query)?.[1];
+    const partial = shortNumber && terms.some(term => /^[a-z]+$/.test(term)) ? '#' + shortNumber : null;
+    const postings = terms.map(term => this.matches(term, term === partial)).sort((a, b) => a.size - b.size);
     let candidates;
     if (postings.length) {
       const [first, ...rest] = postings;

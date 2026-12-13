@@ -369,3 +369,5 @@ details[open] > summary::before { transform: rotate(45deg); }
   .page-heading { margin-bottom: 18px; }
   .page-heading p { margin-top: 6px; }
 }
+
+.search-results, .recent-list { overflow-anchor: none; }

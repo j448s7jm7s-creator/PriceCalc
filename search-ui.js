@@ -6,7 +6,7 @@ const sorts = {
 };
 
 export function createSearch({node, button, icon, recent, saveRecent, getMode, showResults, onError, selected, addSelected}) {
-  const view = {query: '', filters: {}, sort: 'best', page: 0};
+  const view = {query: '', filters: {}, sort: 'best', page: 0, submitted: false};
   const knownLabels = new Map();
   let workspace;
   let worker;
@@ -69,9 +69,18 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
 
   function render(container, data) {
     index(data);
-    const field = node('div', 'search-field panel');
+    const field = node('form', 'search-field panel');
+    field.setAttribute('role', 'search');
+    field.autocomplete = 'off';
     const input = node('input');
     input.type = 'search';
+    input.name = 'pricecalc-search-query';
+    input.autocomplete = 'off';
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('inputmode', 'search');
+    input.setAttribute('enterkeyhint', 'search');
+    input.spellcheck = false;
     input.placeholder = 'Напр. movento 500 или код за поръчка';
     input.setAttribute('aria-label', 'Търси артикул');
     input.value = view.query;
@@ -278,8 +287,9 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
     }
 
     function setQuery(value) {
-      input.value = value;
+      if (input.value !== value) input.value = value;
       view.query = value;
+      view.submitted = false;
       request(true);
     }
     input.addEventListener('input', () => {
@@ -289,7 +299,12 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
       historyTimer = setTimeout(remember, 600);
     });
     input.addEventListener('blur', event => { if (!historyPanel.contains(event.relatedTarget)) remember(false); });
-    input.addEventListener('keydown', event => { if (event.key === 'Enter') remember(); });
+    field.addEventListener('submit', event => {
+      event.preventDefault();
+      view.submitted = true;
+      request(true);
+      remember();
+    });
 
     showHistory();
     showSelection();
