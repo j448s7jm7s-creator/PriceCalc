@@ -12,7 +12,7 @@ export function backupSettings(target, {node, button, notify, onRestore}) {
       const url = URL.createObjectURL(new Blob([bytes], {type: 'application/zip'}));
       const link = node('a');
       link.href = url;
-      link.download = 'PriceCalc-backup-' + new Date().toISOString().replaceAll(':', '-').slice(0, 19) + '.zip';
+      link.download = 'TheRepository-backup-' + new Date().toISOString().replaceAll(':', '-').slice(0, 19) + '.zip';
       document.body.append(link);
       link.click();
       link.remove();

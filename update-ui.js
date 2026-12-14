@@ -3,9 +3,9 @@ import {appVersion} from './release-version.js';
 export function setupUpdates({node, button, onReady, onUnavailable}) {
   const box = node('div', 'update-notice');
   box.hidden = true;
-  const announcement = node('span', '', 'Налична е нова версия на PriceCalc.');
+  const announcement = node('span', '', 'Налична е нова версия на TheRepository.');
   announcement.setAttribute('role', 'status');
-  box.append(announcement, button('Обнови PriceCalc', activate));
+  box.append(announcement, button('Обнови TheRepository', activate));
   document.querySelector('#screen').before(box);
 
   let registration;
@@ -35,7 +35,7 @@ export function setupUpdates({node, button, onReady, onUnavailable}) {
     } else if (registration?.waiting) {
       reloadRequested = true;
       box.querySelector('button').disabled = true;
-      announcement.textContent = 'PriceCalc се обновява…';
+      announcement.textContent = 'TheRepository се обновява…';
       registration.waiting.postMessage({type: 'PRICECALC_ACTIVATE_RELEASE'});
     }
   }
@@ -77,7 +77,7 @@ export function setupUpdates({node, button, onReady, onUnavailable}) {
     const section = node('section', 'panel json-downloads update-settings');
     section.append(node('h2', '', 'Версия на приложението'));
     const controls = node('div', 'actions');
-    controls.append(node('strong', '', 'PriceCalc ' + appVersion));
+    controls.append(node('strong', '', 'TheRepository ' + appVersion));
     settingsButton = button('Провери за обновяване', check, 'secondary');
     settingsButton.disabled = !registration || checking;
     controls.append(settingsButton);

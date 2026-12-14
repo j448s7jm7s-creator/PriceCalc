@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "PriceCalc",
-  "short_name": "PriceCalc",
+  "name": "TheRepository",
+  "short_name": "TheRepository",
   "lang": "bg",
   "description": "Ценови каталози, сравнения и статистики",
   "start_url": "./",

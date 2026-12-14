@@ -28,7 +28,7 @@ function openDatabase() {
         request.result.createObjectStore('statisticFolders', {keyPath: 'id'});
       }
     };
-    request.onblocked = () => reject(new Error('Затвори другите прозорци на PriceCalc и презареди.'));
+    request.onblocked = () => reject(new Error('Затвори другите прозорци на TheRepository и презареди.'));
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;

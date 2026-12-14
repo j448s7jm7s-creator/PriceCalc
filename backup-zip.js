@@ -18,7 +18,7 @@ function checksum(bytes) {
 }
 
 function check(condition) {
-  if (!condition) throw new Error('ZIP файлът е повреден или не е резервно копие на PriceCalc.');
+  if (!condition) throw new Error('ZIP файлът е повреден или не е резервно копие на TheRepository.');
 }
 
 // PriceCalc uses two uncompressed ZIP entries and no optional headers.
