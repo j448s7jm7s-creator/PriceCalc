@@ -123,9 +123,13 @@ function supplierPhotoURL(article, image) {
     if (url.protocol !== 'https:' || url.port || url.search || url.hash ||
         !/\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) return '';
     const supplier = article.supplier?.trim().toLocaleLowerCase('bg');
-    const identity = /^(salex|balkanyug):product:(\d+)$/.exec(article.externalId ?? '');
+    const identity = /^(salex|balkanyug|neoform):product:(\d+)$/.exec(article.externalId ?? '');
     const fromSalex = identity ? identity[1] === 'salex' : supplier === 'salex';
     if (fromSalex && url.hostname === 'salex.bg' && /^\/tools-[^/]+\/[^/]+$/.test(url.pathname)) {
+      return url.href;
+    }
+    const fromNeoform = identity ? identity[1] === 'neoform' : supplier === 'neoform';
+    if (fromNeoform && url.hostname === 'neoform.bg' && /^\/media\/cache\/(?:[^/]+\/)+[^/]+$/.test(url.pathname)) {
       return url.href;
     }
     const balkanProduct = /^\/api\/uploads\/shop\/products\/(\d+)\/[^/]+$/.exec(url.pathname);
@@ -222,8 +226,12 @@ function showArticle(article) {
   }
   for (const address of addresses) {
     try {
-      const link = node('a', 'external-document-link', isBalkanProduct(address) ? 'Отвори в Балкан Юг' : address);
-      link.href = safeURL(address);
+      const href = safeURL(address);
+      const url = new URL(href);
+      const neoform = url.origin === 'https://neoform.bg' && /^\/bg\/[^/]+\/p\d+\.html$/.test(url.pathname);
+      const link = node('a', 'external-document-link', isBalkanProduct(address) ? 'Отвори в Балкан Юг' :
+        neoform ? 'Отвори в Neoform' : address);
+      link.href = href;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       panel.append(link, node('small', 'muted', 'Външен линк'));
