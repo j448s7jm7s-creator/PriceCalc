@@ -205,16 +205,29 @@ function showArticle(article) {
       } catch { /* legacy image data */ }
     }
   }
-  if (Array.isArray(article.links)) {
-    for (const address of article.links) {
-      try {
-        const link = node('a', 'external-document-link', address);
-        link.href = safeURL(address);
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        panel.append(link, node('small', 'muted', 'Външен линк'));
-      } catch { panel.append(node('p', 'muted', address)); }
-    }
+  const addresses = Array.isArray(article.links) ? [...article.links] : [];
+  const identity = /^balkanyug:product:(\d+)$/.exec(article.externalId ?? '');
+  const isBalkanProduct = address => {
+    try {
+      const url = new URL(safeURL(address));
+      return url.origin === 'https://balkanyug.bg' &&
+        /^\/(?:bg\/)?product\/(\d+)-[^/]+\/$/.exec(url.pathname)?.[1] === identity?.[1] && Boolean(identity);
+    } catch { return false; }
+  };
+  if (identity && !addresses.some(isBalkanProduct)) {
+    const sourceLink = state.articles
+      .filter(item => item.externalId === article.externalId && Array.isArray(item.links))
+      .flatMap(item => item.links).find(isBalkanProduct);
+    if (sourceLink) addresses.unshift(sourceLink);
+  }
+  for (const address of addresses) {
+    try {
+      const link = node('a', 'external-document-link', isBalkanProduct(address) ? 'Отвори в Балкан Юг' : address);
+      link.href = safeURL(address);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      panel.append(link, node('small', 'muted', 'Външен линк'));
+    } catch { panel.append(node('p', 'muted', address)); }
   }
   jsonExchange.actions(panel, () => ({type: 'article', record: article, catalog}), {catalogId: article.catalogId});
   if (!detailDialog.open) detailDialog.showModal();
