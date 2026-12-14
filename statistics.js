@@ -21,7 +21,7 @@ export const statistics = documentLibrary('statistics', 'statisticFolders', docu
 }, 'Статистиката вече не съществува.');
 
 export function statisticMatches(document, query) {
-  const terms = query.toLocaleLowerCase('bg').trim().split(/\s+/).filter(Boolean);
+  const terms = query.normalize('NFC').toLocaleLowerCase('bg').trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
   const text = [document.title, document.subtitle, document.source, document.notes, document.date, ...document.tags];
   for (const block of document.blocks) {
@@ -29,6 +29,6 @@ export function statisticMatches(document, query) {
     for (const point of block.values ?? []) text.push(point.label, point.value);
     for (const row of block.rows ?? []) text.push(...row);
   }
-  const content = text.join(' ').toLocaleLowerCase('bg');
+  const content = text.join(' ').normalize('NFC').toLocaleLowerCase('bg');
   return terms.every(term => content.includes(term));
 }

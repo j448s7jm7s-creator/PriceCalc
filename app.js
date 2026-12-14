@@ -28,6 +28,20 @@ const offline = document.querySelector('#offline');
 const currency = new Intl.NumberFormat('bg-BG', {style: 'currency', currency: 'EUR'});
 let state;
 let catalogId;
+let renderedRoute;
+let renderGeneration = 0;
+const scrollPositions = new Map();
+const catalogPages = new Map();
+
+function catalogRoute(id) {
+  return '#catalogs' + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+function goToCatalog(id) {
+  const route = catalogRoute(id);
+  if (location.hash === route) render();
+  else location.hash = route;
+}
 let edit;
 let cached = false;
 const extraFields = document.querySelector('#extra-fields');
@@ -48,8 +62,7 @@ const openImport = setupImport({
   getCatalogs: () => state?.catalogs ?? [],
   async onComplete(result) {
     state = await readWorkspace();
-    catalogId = result.id;
-    render();
+    goToCatalog(result.id);
     notice.textContent = 'Импортът е записан · нови ' + result.created +
       ' · обновени ' + result.updated + ' · без промяна ' + result.unchanged;
     notice.hidden = false;
@@ -185,7 +198,8 @@ function showArticle(article) {
 
 function articleList(articles, editable) {
   const pageSize = 50;
-  let page = 0;
+  const id = catalogId;
+  let page = Math.min(catalogPages.get(id) ?? 0, Math.max(0, Math.ceil(articles.length / pageSize) - 1));
   const panel = node('div');
   const controls = node('div', 'pagination');
   const selection = node('div', 'selection-bar');
@@ -210,6 +224,7 @@ function articleList(articles, editable) {
     },
   };
   const renderPage = () => {
+    catalogPages.set(id, page);
     const list = articlePage(articles.slice(page * pageSize, (page + 1) * pageSize), editable, selectionOptions);
     updateSelection();
     panel.replaceChildren(selection, list);
@@ -371,8 +386,7 @@ const jsonExchange = createJSONUI({
     if (detailDialog.open) detailDialog.close();
     const first = saved[0];
     const route = first.type === 'comparison' ? '#comparisons/' + first.id :
-      first.type === 'statistic' ? '#statistics/' + first.id : '#catalogs';
-    if (route === '#catalogs') catalogId = first.catalogId ?? first.id;
+      first.type === 'statistic' ? '#statistics/' + first.id : catalogRoute(first.catalogId ?? first.id);
     if (location.hash === route) render();
     else location.hash = route;
     notify('Импортирани JSON документи · ' + saved.length);
@@ -417,9 +431,9 @@ const search = createSearch({
   },
 });
 
-function renderSearch() {
+function renderSearch(ready) {
   intro('Търсене в каталозите', 'Търси по име, характеристика, размер или код.');
-  search.render(screen, state);
+  search.render(screen, state, ready);
 }
 
 async function confirmCatalogDeletion(catalog) {
@@ -427,8 +441,10 @@ async function confirmCatalogDeletion(catalog) {
   try {
     await deleteCatalog(catalog.id);
     state = await readWorkspace();
-    if (catalogId === catalog.id) catalogId = undefined;
-    render();
+    scrollPositions.delete(catalogRoute(catalog.id));
+    catalogPages.delete(catalog.id);
+    if (catalogId === catalog.id) goToCatalog();
+    else render();
     notify('Каталогът е изтрит.');
   } catch (error) {
     reportError(error);
@@ -471,10 +487,7 @@ function catalogAction(label, glyph, action) {
 function renderCatalogs() {
   const catalog = state.catalogs.find(item => item.id === catalogId);
   if (catalog) {
-    screen.append(button('← Всички каталози', () => {
-      catalogId = undefined;
-      render();
-    }, 'back'));
+    screen.append(button('← Всички каталози', () => goToCatalog(), 'back'));
     const articles = state.articles.filter(item => item.catalogId === catalog.id);
     const actions = node('div', 'actions');
     actions.append(button('Импорт', () => openImport(catalog.id), 'secondary'),
@@ -515,10 +528,7 @@ function renderCatalogs() {
     const row = node('li', 'catalog-row');
     const summary = summaries.get(item.id);
     const {supplier, title} = catalogHeading(item.name, summary?.suppliers);
-    const label = button('', () => {
-      catalogId = item.id;
-      render();
-    }, 'record-link catalog-open');
+    const label = button('', () => goToCatalog(item.id), 'record-link catalog-open');
     label.setAttribute('aria-label', item.name);
     const meta = node('span', 'catalog-meta');
     if (supplier) {
@@ -575,7 +585,8 @@ function renderSettings() {
   screen.append(panel);
   backupSettings(screen, {node, button, notify, async onRestore() {
     state = await readWorkspace();
-    catalogId = undefined;
+    catalogPages.clear();
+    scrollPositions.clear();
     marked.clear();
     applyTheme();
     render();
@@ -606,13 +617,25 @@ modeSelect.addEventListener('change', async () => {
 });
 
 function refreshPriceMode() {
-  if (location.hash === '#catalogs') render();
+  if (location.hash === '#catalogs' || location.hash.startsWith('#catalogs/')) render();
   else search.refreshPrices();
 }
 
 function render() {
   const [route, ...parts] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(screens, route) ? route : 'search';
+  if (renderedRoute) scrollPositions.set(renderedRoute, window.scrollY);
+  renderedRoute = undefined;
+  const generation = ++renderGeneration;
+  catalogId = page === 'catalogs' && parts[0]
+    ? state?.catalogs.find(item => encodeURIComponent(item.id) === parts[0])?.id : undefined;
+  const key = page === 'catalogs' ? catalogRoute(catalogId) :
+    '#' + [page, ...parts].join('/');
+  const restore = () => {
+    if (generation !== renderGeneration) return;
+    renderedRoute = key;
+    window.scrollTo(0, scrollPositions.get(key) ?? 0);
+  };
   document.querySelector('#location').textContent = screens[page];
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
@@ -628,10 +651,11 @@ function render() {
   switch (page) {
     case 'catalogs': renderCatalogs(); break;
     case 'settings': renderSettings(); break;
-    case 'comparisons': comparisons.render(screen, parts); break;
-    case 'statistics': statisticsUI.render(screen, parts); break;
-    default: renderSearch();
+    case 'comparisons': comparisons.render(screen, parts).then(restore); return;
+    case 'statistics': statisticsUI.render(screen, parts).then(restore); return;
+    default: renderSearch(restore); return;
   }
+  restore();
 }
 
 function openEditor(store, record) {
@@ -726,6 +750,7 @@ function updateOfflineStatus() {
     : 'Подготовка за офлайн работа…';
 }
 
+history.scrollRestoration = 'manual';
 window.addEventListener('hashchange', render);
 window.addEventListener('online', updateOfflineStatus);
 window.addEventListener('offline', updateOfflineStatus);

@@ -272,7 +272,8 @@ export function createComparisonUI({node, button, intro, refresh, getMode, notif
         .filter(Boolean).join(' · ')));
       list.append(row);
     }
-    if (!children.length && !matches.length) target.append(node('p', 'muted', 'Все още няма сравнения в тази папка.'));
+    if (!children.length && !matches.length) target.append(node('p', 'muted',
+      'Маркирай артикули в „Търсене“ или „Каталози“ и избери „Добави към сравнение“. За ръчни цени използвай „+ Ново сравнение“.'));
     else target.append(list);
   }
 

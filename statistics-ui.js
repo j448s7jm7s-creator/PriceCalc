@@ -258,6 +258,9 @@ export function createStatisticsUI({node, button, intro, refresh, notify, jsonAc
         }), 'back'));
     }
     const search = node('div', 'search-field panel');
+    search.setAttribute('role', 'search');
+    search.hidden = !data.documents.length;
+    if (search.hidden) query = '';
     const input = node('input');
     input.type = 'search';
     input.setAttribute('aria-label', 'Търси статистики');
@@ -266,6 +269,7 @@ export function createStatisticsUI({node, button, intro, refresh, notify, jsonAc
     search.append(input);
     const list = node('ul', 'records panel comparison-library');
     const empty = node('p', 'muted comparison-empty');
+    empty.setAttribute('role', 'status');
     const redraw = () => {
       query = input.value;
       list.replaceChildren();
@@ -275,7 +279,7 @@ export function createStatisticsUI({node, button, intro, refresh, notify, jsonAc
         row.append(button(child.name, () => go(child.id, true), 'record-link'), node('small', 'muted', 'Папка'));
         list.append(row);
       }
-      for (const document of data.documents.filter(document => (query.trim() || document.folderId === id) &&
+      for (const document of data.documents.filter(document => (query.trim() || (document.folderId ?? null) === id) &&
         statisticMatches(document, query)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
         const row = node('li');
         const name = node('div', 'record-title');
@@ -291,7 +295,10 @@ export function createStatisticsUI({node, button, intro, refresh, notify, jsonAc
     };
     input.addEventListener('input', redraw);
     redraw();
+    if (!data.documents.length) target.append(node('p', 'muted',
+      'Създай статистика с „+ Нова статистика“, после добави таблица, диаграма или текст. Можеш също да импортираш готов документ с JSON.'));
     target.append(search, list, empty);
+    if (!data.documents.length && !list.childElementCount) empty.hidden = true;
   }
 
   function documentView(target, document, folders) {

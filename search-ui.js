@@ -67,7 +67,7 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
     current.postMessage({type: 'index', articles: projectArticles(data.articles, data.catalogs), catalogs: data.catalogs});
   }
 
-  function render(container, data) {
+  function render(container, data, onReady) {
     index(data);
     const field = node('form', 'search-field panel');
     field.setAttribute('role', 'search');
@@ -239,6 +239,8 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
         title.textContent = 'Търсенето е недостъпно';
         results.replaceChildren(node('p', 'notice', error));
         controls.hidden = true;
+        onReady?.();
+        onReady = undefined;
         return;
       }
       view.page = response.page;
@@ -271,6 +273,8 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
       next.disabled = (response.page + 1) * response.pageSize >= response.total;
       position.textContent = (response.page * response.pageSize + 1) + '–' +
         Math.min((response.page + 1) * response.pageSize, response.total) + ' от ' + response.total;
+      onReady?.();
+      onReady = undefined;
     }
 
     function request(resetPage) {
