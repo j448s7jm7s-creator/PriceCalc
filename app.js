@@ -123,9 +123,16 @@ function supplierPhotoURL(article, image) {
     if (url.protocol !== 'https:' || url.port || url.search || url.hash ||
         !/\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) return '';
     const supplier = article.supplier?.trim().toLocaleLowerCase('bg');
-    if ((supplier === 'salex' && url.hostname === 'salex.bg' && /^\/tools-[^/]+\/[^/]+$/.test(url.pathname)) ||
-        (supplier === 'балкан юг' && url.hostname === 'balkanyug.bg' &&
-          /^\/api\/uploads\/shop\/products\/\d+\/[^/]+$/.test(url.pathname))) return url.href;
+    const identity = /^(salex|balkanyug):product:(\d+)$/.exec(article.externalId ?? '');
+    const fromSalex = identity ? identity[1] === 'salex' : supplier === 'salex';
+    if (fromSalex && url.hostname === 'salex.bg' && /^\/tools-[^/]+\/[^/]+$/.test(url.pathname)) {
+      return url.href;
+    }
+    const balkanProduct = /^\/api\/uploads\/shop\/products\/(\d+)\/[^/]+$/.exec(url.pathname);
+    if (url.hostname === 'balkanyug.bg' && balkanProduct &&
+        (identity ? identity[1] === 'balkanyug' && identity[2] === balkanProduct[1] : supplier === 'балкан юг')) {
+      return url.href;
+    }
   } catch { /* malformed legacy URL */ }
   return '';
 }
