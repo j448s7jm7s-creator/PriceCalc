@@ -123,7 +123,7 @@ function supplierPhotoURL(article, image) {
     if (url.protocol !== 'https:' || url.port || url.search || url.hash ||
         !/\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) return '';
     const supplier = article.supplier?.trim().toLocaleLowerCase('bg');
-    const identity = /^(salex|balkanyug|neoform):product:(\d+)$/.exec(article.externalId ?? '');
+    const identity = /^(salex|balkanyug|neoform|lotos|gstroy-web):product:(\d+)$/.exec(article.externalId ?? '');
     const fromSalex = identity ? identity[1] === 'salex' : supplier === 'salex';
     if (fromSalex && url.hostname === 'salex.bg' && /^\/tools-[^/]+\/[^/]+$/.test(url.pathname)) {
       return url.href;
@@ -132,6 +132,10 @@ function supplierPhotoURL(article, image) {
     if (fromNeoform && url.hostname === 'neoform.bg' && /^\/media\/cache\/(?:[^/]+\/)+[^/]+$/.test(url.pathname)) {
       return url.href;
     }
+    if (identity?.[1] === 'lotos' && url.hostname === 'lotostrading.com' &&
+        /^\/image\/cache\/catalog(?:\/[^/]+)+$/.test(url.pathname)) return url.href;
+    if (identity?.[1] === 'gstroy-web' && url.hostname === 'assets.gstroy.bg' &&
+        /^\/media\/filer_public[^/]*(?:\/[^/]+)+$/.test(url.pathname)) return url.href;
     const balkanProduct = /^\/api\/uploads\/shop\/products\/(\d+)\/[^/]+$/.exec(url.pathname);
     if (url.hostname === 'balkanyug.bg' && balkanProduct &&
         (identity ? identity[1] === 'balkanyug' && identity[2] === balkanProduct[1] : supplier === 'балкан юг')) {
@@ -229,8 +233,12 @@ function showArticle(article) {
       const href = safeURL(address);
       const url = new URL(href);
       const neoform = url.origin === 'https://neoform.bg' && /^\/bg\/[^/]+\/p\d+\.html$/.test(url.pathname);
-      const link = node('a', 'external-document-link', isBalkanProduct(address) ? 'Отвори в Балкан Юг' :
-        neoform ? 'Отвори в Neoform' : address);
+      const lotos = article.externalId?.startsWith('lotos:product:') && url.origin === 'https://lotostrading.com' &&
+        /^\/bg\/[^/]+$/.test(url.pathname);
+      const gstroy = url.origin === 'https://gstroy.bg' && /^\/product\/\d+-[^/]+\/?$/.test(url.pathname);
+      const label = isBalkanProduct(address) ? 'Отвори в Балкан Юг' : neoform ? 'Отвори в Neoform' :
+        lotos ? 'Отвори в Lotos Trading' : gstroy ? 'Отвори в GStroy' : address;
+      const link = node('a', 'external-document-link', label);
       link.href = href;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
