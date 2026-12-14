@@ -435,6 +435,39 @@ async function confirmCatalogDeletion(catalog) {
   }
 }
 
+const catalogSupplierNames = new Map([
+  ['gstroy', 'GStroy'], ['salex', 'Salex'], ['салекс', 'Salex'],
+  ['балкан юг', 'Балкан Юг'], ['balkanyug', 'Балкан Юг'],
+  ['neoform', 'Neoform'], ['lotos', 'Lotos'], ['prodes', 'Prodes'], ['ksh', 'KSH'],
+]);
+
+function catalogHeading(name, suppliers = new Map()) {
+  const cleanName = name.trim();
+  const parts = cleanName.split(/\s+[-–—·]\s+/);
+  const knownSupplier = part => {
+    const key = part?.toLocaleLowerCase('bg');
+    return catalogSupplierNames.get(key) ?? suppliers.get(key);
+  };
+  if (parts.length > 1 && knownSupplier(parts[0])) {
+    return {supplier: knownSupplier(parts[0]), title: cleanName.slice(parts[0].length).replace(/^\s+[-–—·]\s+/, '')};
+  }
+  if (parts.length > 1 && knownSupplier(parts.at(-1))) {
+    return {supplier: knownSupplier(parts.at(-1)), title: cleanName.slice(0, -parts.at(-1).length).replace(/\s+[-–—·]\s+$/, '')};
+  }
+  const supplier = suppliers.size === 1 ? knownSupplier(suppliers.keys().next().value) : null;
+  return {supplier, title: name};
+}
+
+function catalogAction(label, glyph, action) {
+  const control = button('', action, 'catalog-action');
+  control.title = label;
+  control.setAttribute('aria-label', label);
+  const symbol = node('span', '', glyph);
+  symbol.setAttribute('aria-hidden', 'true');
+  control.append(symbol);
+  return control;
+}
+
 function renderCatalogs() {
   const catalog = state.catalogs.find(item => item.id === catalogId);
   if (catalog) {
@@ -469,19 +502,41 @@ function renderCatalogs() {
     screen.append(empty('catalogs', 'Все още няма каталози', 'Започни с каталог за доставчик или група артикули.'));
     return;
   }
-  const list = node('ul', 'panel records');
-  const counts = new Map();
-  for (const article of state.articles) counts.set(article.catalogId, (counts.get(article.catalogId) ?? 0) + 1);
+  const list = node('ul', 'panel records catalog-list');
+  const summaries = new Map();
+  for (const article of state.articles) {
+    if (!summaries.has(article.catalogId)) summaries.set(article.catalogId, {count: 0, suppliers: new Map()});
+    const summary = summaries.get(article.catalogId);
+    summary.count++;
+    const supplier = article.supplier?.trim();
+    if (supplier) summary.suppliers.set(supplier.toLocaleLowerCase('bg'), supplier);
+  }
   for (const item of [...state.catalogs].sort((a, b) => a.name.localeCompare(b.name, 'bg'))) {
-    const row = node('li');
-    const label = button(item.name, () => {
+    const row = node('li', 'catalog-row');
+    const summary = summaries.get(item.id);
+    const {supplier, title} = catalogHeading(item.name, summary?.suppliers);
+    const label = button('', () => {
       catalogId = item.id;
       render();
-    }, 'record-link');
-    const count = counts.get(item.id) ?? 0;
-    row.append(label, node('small', 'muted', count + ' артикула'),
-      button('Преименувай', () => openEditor('catalogs', item), 'secondary'),
-      button('Изтрий каталога', () => confirmCatalogDeletion(item), 'secondary'));
+    }, 'record-link catalog-open');
+    label.setAttribute('aria-label', item.name);
+    const meta = node('span', 'catalog-meta');
+    if (supplier) {
+      const badge = node('span', 'catalog-supplier', supplier);
+      let hue = 0;
+      for (const char of supplier.toLocaleLowerCase('bg')) hue = (hue * 31 + char.codePointAt(0)) % 360;
+      badge.style.setProperty('--supplier-hue', hue);
+      meta.append(badge);
+    }
+    const count = summary?.count ?? 0;
+    meta.append(node('span', 'catalog-count', count + (count === 1 ? ' артикул' : ' артикула')));
+    label.append(node('span', 'catalog-name', title), meta);
+    const controls = node('div', 'catalog-actions');
+    controls.append(
+      catalogAction('Преименувай', '✎', () => openEditor('catalogs', item)),
+      catalogAction('Изтрий каталога', '🗑︎', () => confirmCatalogDeletion(item)),
+    );
+    row.append(label, controls);
     list.append(row);
   }
   screen.append(list);
