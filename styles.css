@@ -410,3 +410,13 @@ details[open] > summary::before { transform: rotate(45deg); }
   line-height: 1;
 }
 .catalog-action:hover { background: var(--tint); color: var(--ink); }
+
+.article-thumbnail {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  margin-inline-end: 7px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #fff;
+}

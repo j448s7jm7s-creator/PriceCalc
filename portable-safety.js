@@ -43,7 +43,7 @@ export async function localImage(file) {
   return image;
 }
 
-export function renderImage(target, image, alt = '') {
+export function renderImage(target, image, alt = '', autoLoad = false) {
   verifyImage(image);
   const element = document.createElement('img');
   element.alt = alt;
@@ -52,6 +52,9 @@ export function renderImage(target, image, alt = '') {
   element.referrerPolicy = 'no-referrer';
   if (image.kind === 'local') {
     element.src = 'data:' + image.mime + ';base64,' + image.data;
+    target.append(element);
+  } else if (autoLoad) {
+    element.src = safeURL(image.url);
     target.append(element);
   } else {
     const load = document.createElement('button');

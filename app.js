@@ -116,6 +116,20 @@ function actionLink(label, route) {
   return link;
 }
 
+function supplierPhotoURL(article, image) {
+  if (image?.kind !== 'external') return '';
+  try {
+    const url = new URL(safeURL(image.url));
+    if (url.protocol !== 'https:' || url.port || url.search || url.hash ||
+        !/\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) return '';
+    const supplier = article.supplier?.trim().toLocaleLowerCase('bg');
+    if ((supplier === 'salex' && url.hostname === 'salex.bg' && /^\/tools-[^/]+\/[^/]+$/.test(url.pathname)) ||
+        (supplier === 'балкан юг' && url.hostname === 'balkanyug.bg' &&
+          /^\/api\/uploads\/shop\/products\/\d+\/[^/]+$/.test(url.pathname))) return url.href;
+  } catch { /* malformed legacy URL */ }
+  return '';
+}
+
 function showArticle(article) {
   const panel = document.querySelector('#article-details');
   const title = node('h2', '', article.name);
@@ -178,7 +192,10 @@ function showArticle(article) {
   if (Array.isArray(article.images)) {
     for (const image of article.images) {
       const figure = node('figure', 'stat-image');
-      try { renderImage(figure, image, article.name); panel.append(figure); } catch { /* legacy image data */ }
+      try {
+        renderImage(figure, image, article.name, Boolean(supplierPhotoURL(article, image)));
+        panel.append(figure);
+      } catch { /* legacy image data */ }
     }
   }
   if (Array.isArray(article.links)) {
@@ -368,7 +385,19 @@ function articlePage(articles, editable, searchOptions) {
       if (!editable) row.classList.add('search-row');
       else row.classList.add('catalog-selection-row');
     }
-    copy.append(button(article.name, () => showArticle(article), 'record-link'));
+    const open = button(article.name, () => showArticle(article), 'record-link');
+    const photo = Array.isArray(article.images) && article.images.map(image => supplierPhotoURL(article, image)).find(Boolean);
+    if (photo) {
+      const thumbnail = node('img', 'article-thumbnail');
+      thumbnail.alt = '';
+      thumbnail.loading = 'lazy';
+      thumbnail.decoding = 'async';
+      thumbnail.referrerPolicy = 'no-referrer';
+      thumbnail.addEventListener('error', () => thumbnail.remove(), {once: true});
+      thumbnail.src = photo;
+      open.prepend(thumbnail);
+    }
+    copy.append(open);
     if (specifications || article.subcategory) copy.append(node('small', 'muted row-spec', specifications || article.subcategory));
     if (details) copy.append(node('small', 'muted row-meta', details));
     row.append(copy);
