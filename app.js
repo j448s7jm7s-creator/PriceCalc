@@ -454,7 +454,7 @@ const jsonExchange = createJSONUI({
       first.type === 'statistic' ? '#statistics/' + first.id : catalogRoute(first.catalogId ?? first.id);
     if (location.hash === route) render();
     else location.hash = route;
-    notify('Импортирани JSON документи · ' + saved.length);
+    notify('Импортирани документи · ' + saved.length);
   },
 });
 const statisticsUI = createStatisticsUI({
@@ -573,6 +573,7 @@ function renderCatalogs() {
   }
   const actions = node('div', 'actions');
   actions.append(button('Импорт', () => openImport(), 'secondary'),
+    button('Импортирай PDF от KSH', jsonExchange.openKSHPDF, 'secondary'),
     button('+ Нов каталог', () => openEditor('catalogs')));
   jsonExchange.actions(actions, null);
   intro('Каталози', 'Организирай артикулите си в отделни ценови каталози.', actions);

@@ -207,7 +207,7 @@ function stageExchange(documents, records, options, report) {
     let result;
     if (type === 'catalog') {
       result = put('catalogs', {
-        ...existing, id: existing?.id ?? crypto.randomUUID(), name: renamed(content.name, duplicate),
+        ...existing, id: existing?.id ?? crypto.randomUUID(), name: choice.preserveNames && existing ? existing.name : renamed(content.name, duplicate),
         exchangeId: existing?.exchangeId ?? (!duplicate ? content.id : undefined),
         createdAt: existing?.createdAt ?? now, updatedAt: now, pricesUpdatedAt: now,
       });
@@ -217,7 +217,7 @@ function stageExchange(documents, records, options, report) {
         const found = match(article);
         if (found && matched.has(found.id)) throw new Error('Няколко JSON реда сочат към един и същ артикул.');
         if (found) matched.add(found.id);
-        writeArticle(article, result.id, found);
+        writeArticle(choice.preserveNames && found ? {...article, name: found.name} : article, result.id, found);
       }
     } else if (type === 'article') {
       let catalog = choice.catalogId ? byStore.catalogs.get(choice.catalogId) : inspected.catalog ??

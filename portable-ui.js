@@ -116,7 +116,7 @@ export function createJSONUI({node, button, notify, onImport}) {
     return view;
   }
 
-  function sample(type, data) {
+  function sample(type, data, full = false) {
     if (type === 'comparison') return miniComparison(data);
     const container = node('div', 'json-sample');
     if (type === 'statistic') {
@@ -133,9 +133,12 @@ export function createJSONUI({node, button, notify, onImport}) {
         container.append(preview);
       }
     } else {
-      for (const article of (type === 'catalog' ? data.articles.slice(0, 8) : [data])) {
+      for (const article of (type === 'catalog' ? (full ? data.articles : data.articles.slice(0, 8)) : [data])) {
         const price = article.individualGrossPriceCents != null ? currency.format(article.individualGrossPriceCents / 100) + ' с ДДС' :
-          article.individualNetPriceCents != null ? currency.format(article.individualNetPriceCents / 100) + ' без ДДС' : '';
+          article.individualNetPriceCents != null ? currency.format(article.individualNetPriceCents / 100) + ' без ДДС' :
+          article.listGrossPriceCents != null ? currency.format(article.listGrossPriceCents / 100) + ' с ДДС' :
+          article.listNetPriceCents != null ? currency.format(article.listNetPriceCents / 100) + ' без ДДС' :
+          article.listPriceCents != null ? currency.format(article.listPriceCents / 100) + ' · непотвърден ДДС' : '';
         container.append(node('p', '', [article.name, article.orderCode || article.code, price].filter(Boolean).join(' · ')));
       }
     }
@@ -150,14 +153,17 @@ export function createJSONUI({node, button, notify, onImport}) {
     let preview;
     let generation = 0;
     let busy = false;
-    const source = inputKind === 'file' ? node('input') : node('textarea');
+    const pdf = inputKind === 'pdf';
+    const fileInput = inputKind !== 'paste';
+    const format = pdf ? 'PDF' : 'JSON';
+    const source = fileInput ? node('input') : node('textarea');
     const form = node('form');
-    form.append(heading(inputKind === 'file' ? 'Импортирай JSON' : 'Постави JSON'));
-    if (inputKind === 'file') {
+    form.append(heading(pdf ? 'Импортирай PDF от KSH' : fileInput ? 'Импортирай JSON' : 'Постави JSON'));
+    if (fileInput) {
       source.type = 'file';
-      source.accept = '.json,application/json';
-      source.multiple = true;
-      field(form, 'JSON файлове', source);
+      source.accept = pdf ? '.pdf,application/pdf' : '.json,application/json';
+      source.multiple = !pdf;
+      field(form, pdf ? 'Ценова листа на KSH / GRASS' : 'JSON файлове', source);
     } else {
       source.placeholder = '{"schemaVersion":1,"type":"comparison","data":{…}}';
       field(form, 'JSON текст', source);
@@ -168,8 +174,8 @@ export function createJSONUI({node, button, notify, onImport}) {
     const results = node('div', 'json-preview');
     const footer = node('div', 'actions');
     const close = button('Отказ', () => { if (!busy) dialog.close(); }, 'secondary');
-    const view = button('Прегледай JSON', analyze, 'secondary');
-    const confirm = node('button', '', 'Потвърди JSON импорта');
+    const view = button('Прегледай ' + format, analyze, 'secondary');
+    const confirm = node('button', '', 'Потвърди импорта');
     confirm.type = 'submit';
     confirm.disabled = true;
     footer.append(close, view, confirm);
@@ -225,7 +231,7 @@ export function createJSONUI({node, button, notify, onImport}) {
         const details = node('details');
         details.append(node('summary', '', type === 'comparison' ? 'Диаграма от JSON' : 'Извадка от документа'));
         const renderSample = () => {
-          if (details.open && details.childElementCount === 1) details.append(sample(type, docs[index].data));
+          if (details.open && details.childElementCount === 1) details.append(sample(type, docs[index].data, pdf));
         };
         details.open = docs.length === 1;
         details.addEventListener('toggle', renderSample);
@@ -261,11 +267,22 @@ export function createJSONUI({node, button, notify, onImport}) {
       confirm.disabled = true;
       view.disabled = true;
       results.replaceChildren();
-      showMessage('Проверка на JSON…');
+      showMessage('Проверка на ' + format + '…');
       try {
         const schemas = await loadSchemas();
         let parsed;
-        if (inputKind === 'file') {
+        let notice = '';
+        if (pdf) {
+          const file = source.files[0];
+          if (!file) throw new Error('Избери PDF ценова листа на KSH.');
+          const {readKSHPDF} = await import('./ksh-pdf.js');
+          const result = await readKSHPDF(file, (page, total) => {
+            if (request === generation && dialog.open) showMessage('Разчитане на PDF · ' + page + ' / ' + total);
+          });
+          parsed = validateExchange(JSON.stringify(result.document), schemas);
+          notice = 'Прегледът включва разчетените редове с код и цена в EUR.' +
+            (result.conflicts ? ' Изключени кодове с различни цени: ' + result.conflicts + '.' : '');
+        } else if (fileInput) {
           const files = [...source.files];
           if (!files.length) throw new Error('Избери JSON файл.');
           if (files.reduce((total, file) => total + file.size, 0) > maxJSONBytes) throw new Error('Общият размер трябва да е до 32 MiB.');
@@ -276,11 +293,11 @@ export function createJSONUI({node, button, notify, onImport}) {
         docs = parsed;
         records = snapshot;
         options = Object.fromEntries(docs.map(({type}, index) => [index, {
-          action: 'copy', links: [], ...(type === 'article' && context.catalogId ? {catalogId: context.catalogId} : {}),
+          action: pdf ? 'update' : 'copy', preserveNames: pdf, links: [], ...(type === 'article' && context.catalogId ? {catalogId: context.catalogId} : {}),
           ...(type === context.type && context.folderId != null ? {folderId: context.folderId} : {}),
         }]));
         showPreview();
-        showMessage('');
+        showMessage(notice);
       } catch (error) {
         if (request === generation) showMessage(error.message);
       } finally {
@@ -288,14 +305,14 @@ export function createJSONUI({node, button, notify, onImport}) {
       }
     }
 
-    source.addEventListener(inputKind === 'file' ? 'change' : 'input', () => {
+    source.addEventListener(fileInput ? 'change' : 'input', () => {
       generation++;
       docs = undefined;
       confirm.disabled = true;
       view.disabled = false;
       results.replaceChildren();
       showMessage('');
-      if (inputKind === 'file' && source.files.length) analyze();
+      if (fileInput && source.files.length) analyze();
     });
     dialog.oncancel = event => { if (busy) event.preventDefault(); };
     form.addEventListener('submit', async event => {
@@ -360,5 +377,5 @@ export function createJSONUI({node, button, notify, onImport}) {
     target.append(section);
   }
 
-  return {actions, downloads};
+  return {actions, downloads, openKSHPDF: () => open('pdf', {})};
 }
