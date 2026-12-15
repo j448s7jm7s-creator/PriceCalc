@@ -108,6 +108,18 @@ export function saveRecord(store, fields, id) {
   });
 }
 
+export function saveArticleFavorite(id, favorite) {
+  return transact(['articles'], 'readwrite', transaction => {
+    const articles = transaction.objectStore('articles');
+    const request = articles.get(id);
+    request.onsuccess = () => {
+      if (!request.result) transaction.abort();
+      else articles.put({...request.result, favorite, revision: crypto.randomUUID()});
+    };
+    return () => undefined;
+  });
+}
+
 export function saveQuoteDiscount(store, id, quoteDiscountBps) {
   return transact([store], 'readwrite', transaction => {
     const records = transaction.objectStore(store);

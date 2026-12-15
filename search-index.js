@@ -216,7 +216,7 @@ export class SearchIndex {
     return result;
   }
 
-  search({query = '', filters = {}, mode = 'gross', sort = 'best', page = 0, pageSize = 50, submitted = false} = {}) {
+  search({query = '', filters = {}, mode = 'gross', sort = 'best', page = 0, pageSize = 50, submitted = false, favorites = null} = {}) {
     const terms = queryTerms(query);
     const direct = this.codes.get(literal(query));
     // A short, trailing number in a text query can be the start of a dimension.
@@ -244,7 +244,9 @@ export class SearchIndex {
     const facetTotals = Object.fromEntries(facetKeys.map(key => [key, 0]));
     const hits = [];
     const priceCounts = {eligible: 0, matched: 0};
+    const favoriteSet = favorites == null ? null : new Set(favorites);
     for (const [id, score] of candidates) {
+      if (favoriteSet && !favoriteSet.has(this.articles[id].id)) continue;
       const {facets: values, date} = this.records[id];
       let excludedFacet;
       let failures = 0;

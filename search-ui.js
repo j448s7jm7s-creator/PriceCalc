@@ -5,8 +5,8 @@ const sorts = {
   alpha: 'Азбучен ред', recent: 'Последно актуализирани',
 };
 
-export function createSearch({node, button, icon, recent, saveRecent, getMode, showResults, onError, selected, addSelected}) {
-  const view = {query: '', filters: {}, sort: 'best', page: 0, submitted: false};
+export function createSearch({node, button, icon, recent, saveRecent, favoriteIds, getMode, showResults, onError, selected, addSelected}) {
+  const view = {query: '', filters: {}, sort: 'best', page: 0, submitted: false, favoritesOnly: false};
   const knownLabels = new Map();
   let workspace;
   let worker;
@@ -19,6 +19,7 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
   let filterPanelOpen = false;
   let historyPanelOpen = false;
   let updateMode;
+  let updateFavorites;
   let byId = new Map();
 
   function advance() {
@@ -185,6 +186,7 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
     priceFields.append(priceError);
     const clearFilters = button('Изчисти всички филтри', () => {
       view.filters = {};
+      view.favoritesOnly = false;
       for (const select of selectors.values()) select.value = '';
       for (const input of priceInputs.values()) input.value = '';
       priceError.textContent = '';
@@ -194,6 +196,10 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
     filterPanel.addEventListener('toggle', () => { filterPanelOpen = filterPanel.open; });
     filterPanel.append(filterSummary, filterGrid, priceFields, clearFilters);
 
+    const favorites = button('☆ Любими', () => {
+      view.favoritesOnly = !view.favoritesOnly;
+      request(true);
+    }, 'secondary favorite-filter');
     const toolbar = node('div', 'result-toolbar');
     const title = node('h2', 'section-title');
     title.setAttribute('aria-live', 'polite');
@@ -244,7 +250,7 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
         return;
       }
       view.page = response.page;
-      title.textContent = (view.query.trim() ? 'Резултати' : 'Артикули') + ' · ' + response.total;
+      title.textContent = (view.favoritesOnly ? 'Любими' : view.query.trim() ? 'Резултати' : 'Артикули') + ' · ' + response.total;
       for (const [key, select] of selectors) {
         const chosen = view.filters[key] ?? '';
         const options = response.facets[key];
@@ -261,7 +267,7 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
       }
       priceCount.textContent = response.priceCounts.matched + ' от ' + response.priceCounts.eligible + ' с приложима цена';
       showResults(results, response.ids.map(id => byId.get(id)), {
-        query: view.query, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
+        query: view.query, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
         selected, select(id, checked) {
           if (checked) selected.add(id);
           else selected.delete(id);
@@ -279,7 +285,10 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
 
     function request(resetPage) {
       if (resetPage) view.page = 0;
-      const options = {...view, filters: {...view.filters}, mode: getMode()};
+      const options = {...view, filters: {...view.filters}, mode: getMode(),
+        favorites: view.favoritesOnly ? favoriteIds() : null};
+      favorites.setAttribute('aria-pressed', String(view.favoritesOnly));
+      favorites.textContent = (view.favoritesOnly ? '★' : '☆') + ' Любими';
       const activeFilters = Object.values(view.filters).filter(value => value != null && value !== '').length;
       filterSummary.textContent = activeFilters ? 'Филтри · ' + activeFilters : 'Филтри';
       clearQuery.hidden = !view.query;
@@ -313,10 +322,13 @@ export function createSearch({node, button, icon, recent, saveRecent, getMode, s
     showHistory();
     showSelection();
     controls.hidden = true;
-    container.append(field, historyPanel, filterPanel, toolbar, selection, results, controls);
+    const quickFilters = node('div', 'search-quick-filters');
+    quickFilters.append(favorites);
+    container.append(field, historyPanel, quickFilters, filterPanel, toolbar, selection, results, controls);
+    updateFavorites = () => { if (view.favoritesOnly && container.contains(field)) request(false); };
     updateMode = () => { if (container.contains(field)) request(false); };
     request(false);
   }
 
-  return {render, refreshPrices: () => updateMode?.()};
+  return {render, refreshPrices: () => updateMode?.(), refreshFavorites: () => updateFavorites?.()};
 }

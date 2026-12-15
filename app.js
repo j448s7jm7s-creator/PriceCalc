@@ -1,5 +1,5 @@
 import {originalKSHPDF} from './ksh-pdf-links.js';
-import {deleteCatalog, readWorkspace, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
+import {deleteCatalog, readWorkspace, saveArticleFavorite, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
 import {articleFields, eurosToCents, priceFields} from './import-model.js';
 import {describeKind, previewPrices, setupImport} from './import-ui.js';
 
@@ -148,11 +148,51 @@ function supplierPhotoURL(article, image) {
   return '';
 }
 
+const pendingFavorites = new Set();
+
+function updateFavoriteButton(control, favorite, name) {
+  control.textContent = favorite ? '★' : '☆';
+  control.setAttribute('aria-label', 'Любим артикул · ' + name);
+  control.setAttribute('aria-pressed', String(favorite));
+  control.title = favorite ? 'Премахни от любими' : 'Добави в любими';
+}
+
+function favoriteButton(article) {
+  const {id, name} = article;
+  const control = button('', async () => {
+    if (pendingFavorites.has(id)) return;
+    const favorite = control.getAttribute('aria-pressed') !== 'true';
+    pendingFavorites.add(id);
+    control.disabled = true;
+    const twins = () => document.querySelectorAll('[data-favorite-article="' + CSS.escape(id) + '"]');
+    try {
+      await saveArticleFavorite(id, favorite);
+      article.favorite = favorite;
+      const current = state.articles.find(item => item.id === id);
+      if (current) current.favorite = favorite;
+      for (const twin of twins()) updateFavoriteButton(twin, favorite, name);
+      search.refreshFavorites();
+    } catch (error) {
+      reportError(error);
+    } finally {
+      pendingFavorites.delete(id);
+      control.disabled = false;
+      for (const twin of twins()) twin.disabled = false;
+    }
+  }, 'favorite-article');
+  control.dataset.favoriteArticle = id;
+  control.disabled = pendingFavorites.has(id);
+  updateFavoriteButton(control, article.favorite === true, name);
+  return control;
+}
+
 function showArticle(article) {
   const panel = document.querySelector('#article-details');
   const title = node('h2', '', article.name);
   title.id = 'details-title';
-  panel.replaceChildren(title, node('p', 'muted', describeKind(article.kind)));
+  const heading = node('div', 'article-favorite-heading');
+  heading.append(title, favoriteButton(article));
+  panel.replaceChildren(heading, node('p', 'muted', describeKind(article.kind)));
   const properties = {
     family: 'Продуктова група', articleNumber: 'Артикулен номер', manufacturerCode: 'Blum Stock Code',
     manufacturerInd: 'Blum IND', externalId: 'Nomenclature ID', ...articleFields,
@@ -436,7 +476,9 @@ function articlePage(articles, editable, searchOptions) {
       thumbnail.src = photo;
       open.prepend(thumbnail);
     }
-    copy.append(open);
+    const heading = node('div', 'article-favorite-heading');
+    heading.append(open, favoriteButton(article));
+    copy.append(heading);
     if (specifications || article.subcategory) copy.append(node('small', 'muted row-spec', specifications || article.subcategory));
     if (details) copy.append(node('small', 'muted row-meta', details));
     row.append(copy);
@@ -482,6 +524,7 @@ function addMarked() {
 const search = createSearch({
   node, button, icon, selected: marked, addSelected: addMarked,
   recent: () => state.recentSearches,
+  favoriteIds: () => state.articles.filter(article => article.favorite === true).map(article => article.id),
   saveRecent(value) {
     state.recentSearches = value;
     saveSetting('recentSearches', value).catch(reportError);
@@ -493,6 +536,8 @@ const search = createSearch({
     if (articles.length) list = articlePage(articles, false, options);
     else if (!state.articles.length) list = empty('catalogs', 'Все още няма артикули',
       'Създай каталог и добави първия си артикул.', actionLink('Към каталозите', 'catalogs'));
+    else if (options.favoritesOnly) list = empty('search', 'Няма съвпадащи любими артикули',
+      'Добави артикул със звездата или промени търсенето.');
     else list = empty('search', 'Няма съвпадения', options.filtered ?
       'Промени търсенето или филтрите.' : 'Провери наименованието, размера или кода.');
     container.replaceChildren(list);

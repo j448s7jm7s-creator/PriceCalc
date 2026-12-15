@@ -98,6 +98,7 @@ async function validateRecords(data) {
       importKeys.add(key);
     }
     if (Array.isArray(article.images)) article.images.forEach(verifyImage);
+    requireValid(article.favorite == null || typeof article.favorite === 'boolean', 'Невалидна отметка за любим артикул.');
     if (Array.isArray(article.links)) article.links.forEach(safeURL);
   }
 

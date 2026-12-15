@@ -423,3 +423,9 @@ details[open] > summary::before { transform: rotate(45deg); }
 
 .catalog-search-count { margin: 8px 0; font-size: 0.875rem; }
 .search-field[aria-label="Търсене в каталозите"] { margin-top: 16px; }
+
+.article-favorite-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.article-favorite-heading .record-link { flex: 1 1 auto; min-width: 0; }
+.favorite-article { flex: none; min-width: 38px; padding: 4px 6px; border-color: transparent; color: var(--muted); background: transparent; font-size: 21px; }
+.favorite-article[aria-pressed="true"], .favorite-filter[aria-pressed="true"] { color: var(--focus); background: var(--tint); }
+.search-quick-filters { margin: 8px 0; }
