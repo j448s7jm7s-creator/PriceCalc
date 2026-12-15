@@ -162,14 +162,15 @@ export function createJSONUI({node, button, notify, onImport}) {
     if (fileInput) {
       source.type = 'file';
       source.accept = pdf ? '.pdf,application/pdf' : '.json,application/json';
-      source.multiple = !pdf;
-      field(form, pdf ? 'Ценова листа на KSH / GRASS' : 'JSON файлове', source);
+      source.multiple = true;
+      field(form, pdf ? 'Ценови листи на KSH / GRASS' : 'JSON файлове', source);
     } else {
       source.placeholder = '{"schemaVersion":1,"type":"comparison","data":{…}}';
       field(form, 'JSON текст', source);
     }
     const message = node('p', 'notice');
     message.setAttribute('role', 'status');
+    if (pdf) message.style.whiteSpace = 'pre-line';
     message.hidden = true;
     const results = node('div', 'json-preview');
     const footer = node('div', 'actions');
@@ -273,15 +274,33 @@ export function createJSONUI({node, button, notify, onImport}) {
         let parsed;
         let notice = '';
         if (pdf) {
-          const file = source.files[0];
-          if (!file) throw new Error('Избери PDF ценова листа на KSH.');
+          const files = [...source.files];
+          if (!files.length) throw new Error('Избери поне една PDF ценова листа на KSH.');
           const {readKSHPDF} = await import('./ksh-pdf.js');
-          const result = await readKSHPDF(file, (page, total) => {
-            if (request === generation && dialog.open) showMessage('Разчитане на PDF · ' + page + ' / ' + total);
-          });
-          parsed = validateExchange(JSON.stringify(result.document), schemas);
-          notice = 'Прегледът включва разчетените редове с код и цена в EUR.' +
-            (result.conflicts ? ' Изключени кодове с различни цени: ' + result.conflicts + '.' : '');
+          const catalogs = new Map();
+          const skipped = [];
+          let conflicts = 0;
+          for (const [index, file] of files.entries()) {
+            if (request !== generation || !dialog.open) return;
+            const label = (index + 1) + '/' + files.length + ' · ' + file.name;
+            showMessage(label);
+            try {
+              const result = await readKSHPDF(file, (page, total) => {
+                if (request === generation && dialog.open) showMessage(label + ' · стр. ' + page + '/' + total);
+              });
+              const [catalog] = validateExchange(JSON.stringify(result.document), schemas);
+              if (catalogs.has(catalog.data.id)) throw new Error('Серията вече има файл в този преглед. За другата версия избери файла отделно.');
+              catalogs.set(catalog.data.id, catalog);
+              conflicts += result.conflicts;
+            } catch (error) {
+              skipped.push(file.name + ' · ' + error.message);
+            }
+          }
+          parsed = [...catalogs.values()];
+          const skippedNotice = skipped.length ? '\nПропуснати файлове (' + skipped.length + '):\n' + skipped.join('\n') : '';
+          if (!parsed.length) throw new Error('Няма каталози за импорт.' + skippedNotice);
+          notice = 'Разчетени каталози: ' + parsed.length + '.' +
+            (conflicts ? ' Изключени кодове с различни цени: ' + conflicts + '.' : '') + skippedNotice;
         } else if (fileInput) {
           const files = [...source.files];
           if (!files.length) throw new Error('Избери JSON файл.');
