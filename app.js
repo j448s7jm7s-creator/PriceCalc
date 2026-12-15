@@ -550,6 +550,86 @@ function catalogAction(label, glyph, action) {
   return control;
 }
 
+const kshSite = {name: 'KSH', url: 'https://obkov.com/index.php'};
+
+function renderSupplierSites() {
+  const section = node('section');
+  section.append(node('h2', 'section-title', 'Сайтове на доставчици'));
+  const list = node('ul', 'panel records');
+  section.append(list);
+  const sites = Array.isArray(state.supplierSites) ? state.supplierSites : [];
+  async function saveSites(updated) {
+    await saveSetting('supplierSites', updated);
+    state = await readWorkspace();
+    if (location.hash === '#catalogs') render();
+  }
+  for (const site of [kshSite, ...sites]) {
+    if (typeof site?.name !== 'string') continue;
+    let url;
+    try { url = safeURL(site.url); } catch { continue; }
+    const row = node('li');
+    const link = node('a', 'external-document-link record-title', site.name);
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    row.append(link);
+    if (site !== kshSite) {
+      const remove = button('Премахни', async () => {
+        remove.disabled = true;
+        try { await saveSites(sites.filter(item => item !== site)); }
+        catch (error) { reportError(error); remove.disabled = false; }
+      }, 'secondary');
+      remove.setAttribute('aria-label', 'Премахни ' + site.name);
+      row.append(remove);
+    }
+    list.append(row);
+  }
+  const row = node('li');
+  row.append(button('+ Добави сайт', () => {
+    const dialog = node('dialog');
+    const form = node('form');
+    const name = node('input');
+    const address = node('input');
+    name.required = address.required = true;
+    name.maxLength = 100;
+    address.type = 'url';
+    address.maxLength = 2048;
+    address.placeholder = 'https://';
+    const nameLabel = node('label', '', 'Име');
+    nameLabel.append(name);
+    const addressLabel = node('label', '', 'Уеб адрес');
+    addressLabel.append(address);
+    const status = node('p', 'muted');
+    status.setAttribute('role', 'status');
+    const actions = node('div', 'actions');
+    const cancel = button('Отказ', () => dialog.close(), 'secondary');
+    const submit = node('button', '', 'Запази');
+    submit.type = 'submit';
+    actions.append(cancel, submit);
+    form.append(node('h2', '', 'Добави сайт'), nameLabel, addressLabel, status, actions);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const label = name.value.trim();
+        if (!label) throw new Error('Въведи име на доставчика.');
+        const url = safeURL(address.value.trim());
+        if ([kshSite, ...sites].some(site => site?.url === url)) throw new Error('Този адрес вече е добавен.');
+        await saveSites([...sites, {name: label, url}]);
+        dialog.close();
+      } catch (error) { status.textContent = error.message; }
+      finally { submit.disabled = false; }
+    });
+    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    dialog.setAttribute('aria-label', 'Добави сайт');
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+  }, 'secondary'));
+  list.append(row);
+  screen.append(section);
+}
+
 function renderCatalogs() {
   const catalog = state.catalogs.find(item => item.id === catalogId);
   if (catalog) {
@@ -586,6 +666,7 @@ function renderCatalogs() {
     button('+ Нов каталог', () => openEditor('catalogs')));
   jsonExchange.actions(actions, null);
   intro('Каталози', 'Организирай артикулите си в отделни ценови каталози.', actions);
+  renderSupplierSites();
   if (!state.catalogs.length) {
     screen.append(empty('catalogs', 'Все още няма каталози', 'Започни с каталог за доставчик или група артикули.'));
     return;

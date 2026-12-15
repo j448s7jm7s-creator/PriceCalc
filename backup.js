@@ -74,6 +74,11 @@ async function validateRecords(data) {
     if (key === 'priceMode') requireValid(['net', 'gross'].includes(value), 'Невалиден режим на цените.');
     if (key === 'recentSearches') requireValid(Array.isArray(value) && value.every(text => typeof text === 'string'),
       'Невалидни последни търсения.');
+    if (key === 'supplierSites') {
+      requireValid(Array.isArray(value) && value.every(site => typeof site?.name === 'string' &&
+        site.name.trim().length > 0 && site.name.length <= 100), 'Невалидни сайтове на доставчици.');
+      value.forEach(site => safeURL(site.url));
+    }
   }
 
   const catalogs = new Set();

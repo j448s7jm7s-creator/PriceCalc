@@ -61,10 +61,11 @@ export function readWorkspace() {
     const theme = settings.get('theme');
     const mode = settings.get('priceMode');
     const recent = settings.get('recentSearches');
+    const supplierSites = settings.get('supplierSites');
     const catalogs = transaction.objectStore('catalogs').getAll();
     const articles = transaction.objectStore('articles').getAll();
     return () => ({theme: theme.result?.value ?? 'system', priceMode: mode.result?.value ?? 'gross',
-      recentSearches: recent.result?.value ?? [], catalogs: catalogs.result, articles: articles.result});
+      recentSearches: recent.result?.value ?? [], supplierSites: supplierSites.result?.value ?? [], catalogs: catalogs.result, articles: articles.result});
   });
 }
 
