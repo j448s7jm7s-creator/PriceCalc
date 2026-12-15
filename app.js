@@ -1,3 +1,4 @@
+import {originalKSHPDF} from './ksh-pdf-links.js';
 import {deleteCatalog, readWorkspace, saveQuoteDiscount, saveRecord, saveSetting, saveTheme} from './db.js';
 import {articleFields, eurosToCents, priceFields} from './import-model.js';
 import {describeKind, previewPrices, setupImport} from './import-ui.js';
@@ -559,6 +560,14 @@ function renderCatalogs() {
       button('Отстъпка за каталога', () => openDiscount(null, catalog), 'secondary'),
       button('Изтрий каталога', () => confirmCatalogDeletion(catalog), 'secondary'),
       button('+ Нов артикул', () => openEditor('articles')));
+    const originalPDF = originalKSHPDF(catalog, articles);
+    if (originalPDF) {
+      const link = node('a', 'button secondary', 'Отвори оригиналния PDF');
+      link.href = originalPDF;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      actions.prepend(link);
+    }
     jsonExchange.actions(actions, () => ({type: 'catalog', record: catalog, articles}), {catalogId: catalog.id});
     const latest = catalog.pricesUpdatedAt ?? (catalog.importSource ?
       articles.reduce((date, article) => (article.updatedAt ?? '') > date ? article.updatedAt : date, '') : null);

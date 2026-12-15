@@ -20,7 +20,7 @@ export const publishedAssets = [
   'json/schemas/common.schema.json', 'json/schemas/comparison.schema.json', 'json/schemas/statistic.schema.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch.png', 'icons/maskable.png',
   'icons/favicon.ico', 'icons/original.png',
-  'ksh-pdf.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/PDFJS-LICENSE.txt',
+  'ksh-pdf.js', 'ksh-pdf-links.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vendor/PDFJS-LICENSE.txt',
   'vendor/pdf-fonts/FoxitDingbats.pfb',
   'vendor/pdf-fonts/FoxitFixed.pfb',
   'vendor/pdf-fonts/FoxitFixedBold.pfb',
