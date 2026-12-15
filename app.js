@@ -4,6 +4,7 @@ import {articleFields, eurosToCents, priceFields} from './import-model.js';
 import {describeKind, previewPrices, setupImport} from './import-ui.js';
 
 import {createSearch} from './search-ui.js';
+import {fold as foldSearchText} from './search-index.js';
 import {discountBasisPoints, priceQuote, validDiscount} from './search-prices.js';
 import {createComparisonUI} from './comparison-ui.js';
 import {moventoNominalLength} from './movento-dimensions.js';
@@ -33,6 +34,7 @@ let renderedRoute;
 let renderGeneration = 0;
 const scrollPositions = new Map();
 const catalogPages = new Map();
+let catalogQuery = '';
 
 function catalogRoute(id) {
   return '#catalogs' + (id ? '/' + encodeURIComponent(id) : '');
@@ -680,6 +682,7 @@ function renderCatalogs() {
     const supplier = article.supplier?.trim();
     if (supplier) summary.suppliers.set(supplier.toLocaleLowerCase('bg'), supplier);
   }
+  const searchableRows = [];
   for (const item of [...state.catalogs].sort((a, b) => a.name.localeCompare(b.name, 'bg'))) {
     const row = node('li', 'catalog-row');
     const summary = summaries.get(item.id);
@@ -704,8 +707,51 @@ function renderCatalogs() {
     );
     row.append(label, controls);
     list.append(row);
+    searchableRows.push({row, text: foldSearchText([item.name, supplier, ...(summary?.suppliers.values() ?? [])].join(' '))});
   }
-  screen.append(list);
+
+  const field = node('form', 'search-field panel');
+  field.setAttribute('role', 'search');
+  field.setAttribute('aria-label', 'Търсене в каталозите');
+  field.autocomplete = 'off';
+  const input = node('input');
+  input.type = 'search';
+  input.name = 'catalog-search-query';
+  input.autocomplete = 'off';
+  input.setAttribute('autocorrect', 'off');
+  input.setAttribute('autocapitalize', 'none');
+  input.setAttribute('enterkeyhint', 'search');
+  input.spellcheck = false;
+  input.maxLength = 200;
+  input.placeholder = 'Име на каталог или доставчик';
+  input.setAttribute('aria-label', 'Търси каталог');
+  input.value = catalogQuery;
+  const clear = button('×', () => {
+    input.value = '';
+    filterCatalogs();
+    input.focus();
+  }, 'clear-search');
+  clear.setAttribute('aria-label', 'Изчисти търсенето на каталози');
+  field.append(icon('search'), input, clear);
+  const count = node('p', 'muted catalog-search-count');
+  count.setAttribute('role', 'status');
+  function filterCatalogs() {
+    catalogQuery = input.value;
+    const terms = foldSearchText(catalogQuery).match(/[a-z0-9]+/g) ?? [];
+    let visible = 0;
+    for (const {row, text} of searchableRows) {
+      row.hidden = !terms.every(term => text.includes(term));
+      if (!row.hidden) visible++;
+    }
+    clear.hidden = !catalogQuery;
+    list.hidden = visible === 0;
+    count.hidden = !catalogQuery.trim();
+    count.textContent = visible === 0 ? 'Няма съвпадащи каталози.' : 'Каталози · ' + visible + ' от ' + searchableRows.length;
+  }
+  input.addEventListener('input', filterCatalogs);
+  field.addEventListener('submit', event => event.preventDefault());
+  screen.append(field, count, list);
+  filterCatalogs();
 }
 
 function renderSettings() {

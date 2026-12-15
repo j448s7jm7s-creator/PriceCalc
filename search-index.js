@@ -29,7 +29,7 @@ for (const group of [
 }
 
 const literal = value => String(value ?? '').normalize('NFC').trim().toLowerCase();
-function fold(value) {
+export function fold(value) {
   return literal(value)
     .replace(/[а-яѝ]/g, character => transliteration[character] ?? character)
     .normalize('NFKD').replace(/\p{M}/gu, '')
