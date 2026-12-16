@@ -37,6 +37,12 @@
       </select><span id="offline" role="status">Подготовка за офлайн работа…</span></div></header>
       <p class="notice" id="notice" role="status" hidden></p>
       <section id="screen" aria-labelledby="heading"><h1 id="heading">Търсене в каталозите</h1></section>
+      <section id="article-screen" aria-labelledby="details-title" hidden>
+        <div class="article-screen-content">
+          <div class="article-screen-toolbar"><button type="button" class="back" id="article-back" aria-label="Назад">← Назад</button></div>
+          <div id="article-details"></div>
+        </div>
+      </section>
     </div>
   </main>
   <dialog id="import-dialog" aria-labelledby="import-title">
@@ -51,10 +57,6 @@
       <div id="import-preview"></div>
       <div class="actions"><button type="button" class="secondary" id="import-close">Затвори</button><button type="submit" id="import-confirm" disabled>Запиши импорта</button></div>
     </form>
-  </dialog>
-  <dialog id="details" aria-labelledby="details-title">
-    <div id="article-details"></div>
-    <form method="dialog" class="actions"><button>Затвори</button></form>
   </dialog>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="record-form">

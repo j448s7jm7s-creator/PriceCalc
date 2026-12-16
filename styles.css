@@ -166,7 +166,7 @@ dialog input, select { min-width: 0; min-height: 44px; padding: 8px 12px; border
   --accent: #ddbd77df;
   --tint: #e7bd5924;
 }
-#import-dialog, #details { width: min(760px, calc(100% - 24px)); max-height: 90dvh; }
+#import-dialog { width: min(760px, calc(100% - 24px)); max-height: 90dvh; }
 #import-preview { display: grid; gap: 12px; }
 #import-preview h3, #article-details h3 { margin: 8px 0 0; font-size: 16px; }
 #import-preview details ul { max-height: 16rem; overflow: auto; }
@@ -485,3 +485,28 @@ details[open] > summary::before { transform: rotate(45deg); }
     font-size: .8125rem;
   }
 }
+
+body.article-view { overflow: hidden; }
+.article-view .sidebar, .article-view .topbar { display: none; }
+.article-view main { margin: 0; padding: 0; }
+.article-view .workspace { max-width: none; }
+#article-screen {
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--canvas);
+}
+.article-screen-content {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 0 18px max(24px, env(safe-area-inset-bottom));
+}
+.article-screen-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--canvas);
+  padding-top: max(4px, env(safe-area-inset-top));
+}
+.article-screen-toolbar .back { padding-inline: 8px; }
+#article-details > .article-favorite-heading { padding-block: 10px; }

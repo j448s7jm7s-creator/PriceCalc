@@ -48,7 +48,11 @@ function goToCatalog(id) {
 let edit;
 let cached = false;
 const extraFields = document.querySelector('#extra-fields');
-const detailDialog = document.querySelector('#details');
+const articleScreen = document.querySelector('#article-screen');
+const articleDetails = document.querySelector('#article-details');
+const articleBack = document.querySelector('#article-back');
+let articleOrigin;
+let articleRoute;
 const editors = new Map();
 for (const [field, label] of Object.entries({...articleFields, ...priceFields})) {
   if (field === 'priceCents') continue;
@@ -186,9 +190,10 @@ function favoriteButton(article) {
   return control;
 }
 
-function showArticle(article) {
-  const panel = document.querySelector('#article-details');
-  const title = node('h2', '', article.name);
+function renderArticleDetails(article) {
+  const panel = articleDetails;
+  const title = node('h1', '', article.name);
+  title.tabIndex = -1;
   title.id = 'details-title';
   const heading = node('div', 'article-favorite-heading');
   heading.append(title, favoriteButton(article));
@@ -293,7 +298,6 @@ function showArticle(article) {
     } catch { panel.append(node('p', 'muted', address)); }
   }
   jsonExchange.actions(panel, () => ({type: 'article', record: article, catalog}), {catalogId: article.catalogId});
-  if (!detailDialog.open) detailDialog.showModal();
 }
 
 function articleList(articles, editable) {
@@ -432,10 +436,6 @@ function openDiscount(article, catalog) {
       state = await readWorkspace();
       dialog.close();
       render();
-      if (article && detailDialog.open) {
-        const updated = state.articles.find(item => item.id === article.id);
-        if (updated) showArticle(updated);
-      }
     } catch (problem) {
       error.textContent = problem.message;
       error.hidden = false;
@@ -455,10 +455,9 @@ function articlePage(articles, editable, searchOptions) {
     const row = node('li');
     const copy = node('div', 'record-title');
     const catalog = state.catalogs.find(item => item.id === article.catalogId);
-    const code = article.orderCode || article.code;
     const specifications = [article.specifications, article.dimensions || moventoNominalLength(article)]
       .filter(Boolean).join(' · ');
-    const details = [code, article.kind && describeKind(article.kind), editable ? '' : catalog?.name]
+    const details = [article.kind && describeKind(article.kind), editable ? '' : catalog?.name]
       .filter(Boolean).join(' · ');
     if (searchOptions) {
       const pick = node('input', 'pick-article');
@@ -470,7 +469,7 @@ function articlePage(articles, editable, searchOptions) {
       if (!editable) row.classList.add('search-row');
       else row.classList.add('catalog-selection-row');
     }
-    const open = button(article.name, () => showArticle(article), 'record-link');
+    const open = button(article.name, () => openArticle(article, open), 'record-link');
     const photo = Array.isArray(article.images) && article.images.map(image => supplierPhotoURL(article, image)).find(Boolean);
     if (photo) {
       const thumbnail = node('img', 'article-thumbnail');
@@ -499,7 +498,6 @@ const jsonExchange = createJSONUI({
   node, button, notify,
   async onImport(saved) {
     state = await readWorkspace();
-    if (detailDialog.open) detailDialog.close();
     const first = saved[0];
     const route = first.type === 'comparison' ? '#comparisons/' + first.id :
       first.type === 'statistic' ? '#statistics/' + first.id : catalogRoute(first.catalogId ?? first.id);
@@ -898,10 +896,75 @@ function refreshPriceMode() {
   else search.refreshPrices();
 }
 
+function openArticle(article, trigger) {
+  const origin = location.hash || '#search';
+  const route = '#article/' + encodeURIComponent(article.id);
+  articleOrigin = {route: origin, scroll: window.scrollY, trigger, workspace: state};
+  history.pushState({articleFrom: origin}, '', route);
+  render();
+}
+
+articleBack.addEventListener('click', () => {
+  if (history.state?.articleFrom) {
+    history.back();
+    return;
+  }
+  const id = location.hash.slice('#article/'.length);
+  const article = state?.articles.find(item => encodeURIComponent(item.id) === id);
+  location.replace(article ? catalogRoute(article.catalogId) : '#catalogs');
+});
+
+function renderArticlePage(id) {
+  if (!state) return;
+  // Browser Forward can re-enter an article without going through a list button.
+  if (!articleRoute && renderedRoute) {
+    const origin = history.state?.articleFrom;
+    if (!articleOrigin && origin) {
+      articleOrigin = {route: origin, scroll: window.scrollY, trigger: document.activeElement, workspace: state};
+    }
+    scrollPositions.set(renderedRoute, window.scrollY);
+  }
+  const entering = articleRoute !== location.hash;
+  articleRoute = location.hash;
+  screen.hidden = true;
+  articleScreen.hidden = false;
+  document.body.classList.add('article-view');
+  articleDetails.before(notice);
+  const article = state.articles.find(item => encodeURIComponent(item.id) === id);
+  if (article) renderArticleDetails(article);
+  else {
+    const title = node('h1', '', 'Артикулът не е наличен');
+    title.id = 'details-title';
+    title.tabIndex = -1;
+    articleDetails.replaceChildren(title);
+  }
+  if (entering) {
+    articleScreen.scrollTop = 0;
+    articleDetails.querySelector('h1').focus({preventScroll: true});
+  }
+}
+
 function render() {
   const [route, ...parts] = location.hash.slice(1).split('/');
+  if (route === 'article') {
+    renderArticlePage(parts[0]);
+    return;
+  }
   const page = Object.hasOwn(screens, route) ? route : 'search';
-  if (renderedRoute) scrollPositions.set(renderedRoute, window.scrollY);
+  if (articleRoute) {
+    const origin = articleOrigin;
+    articleRoute = articleOrigin = undefined;
+    screen.before(notice);
+    articleScreen.hidden = true;
+    articleDetails.replaceChildren();
+    document.body.classList.remove('article-view');
+    screen.hidden = false;
+    if (origin?.route === (location.hash || '#search') && origin.workspace === state) {
+      window.scrollTo(0, origin.scroll);
+      if (origin.trigger?.isConnected) origin.trigger.focus({preventScroll: true});
+      return;
+    }
+  } else if (renderedRoute) scrollPositions.set(renderedRoute, window.scrollY);
   renderedRoute = undefined;
   const generation = ++renderGeneration;
   catalogId = page === 'catalogs' && parts[0]
