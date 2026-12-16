@@ -78,3 +78,12 @@ test('rejects CRC corruption, re-packed SHA mismatch, unsupported versions and b
   cycle.comparisonFolders[0].parentId = 'f';
   await assert.rejects(encodeBackup(cycle), /йерархия/);
 });
+
+test('recognized storefront prices include VAT and explicit values keep precedence', () => {
+  const product = {externalId: 'balkanyug:product:42', listPriceCents: 690};
+  assert.equal(priceQuote(product, 'gross').amount, 690);
+  assert.equal(priceQuote(product, 'gross').description, 'Редовна · с ДДС');
+  assert.equal(priceQuote(product, 'net').amount, 575);
+  assert.equal(priceQuote({...product, listGrossPriceCents: 700, listNetPriceCents: 580}, 'net').amount, 580);
+  assert.equal(priceQuote({supplier: 'Балкан Юг', listPriceCents: 690}, 'gross').regular.taxed, false);
+});

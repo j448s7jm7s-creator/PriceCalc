@@ -5,7 +5,7 @@ import {describeKind, previewPrices, setupImport} from './import-ui.js';
 
 import {createSearch} from './search-ui.js';
 import {fold as foldSearchText} from './search-index.js';
-import {discountBasisPoints, priceQuote, validDiscount} from './search-prices.js';
+import {discountBasisPoints, priceQuote, validDiscount, withStorefrontVAT} from './search-prices.js';
 import {createComparisonUI} from './comparison-ui.js';
 import {moventoNominalLength} from './movento-dimensions.js';
 import {createStatisticsUI} from './statistics-ui.js';
@@ -221,7 +221,11 @@ function showArticle(article) {
   }
   const prices = previewPrices(article);
   if (prices) panel.append(node('p', 'pricing-details', prices));
-  if (article.priceSource) panel.append(node('p', 'muted', 'Източник на цената · ' + article.priceSource));
+  if (article.priceSource) {
+    const source = withStorefrontVAT(article) !== article ?
+      article.priceSource.replace(/ · (?:неуточнен ДДС|ДДС не е посочен в картата)$/, ' · приета с ДДС') : article.priceSource;
+    panel.append(node('p', 'muted', 'Източник на цената · ' + source));
+  }
   if (article.grossPriceCalculated) panel.append(node('p', 'muted', 'Клиентската цена с ДДС е изчислена с 20%.'));
   if (article.quoteQuantity > 0) panel.append(node('p', 'muted', 'Количество във формуляра · ' + article.quoteQuantity));
   if (article.volumeRule) panel.append(node('p', '', 'Обемна отстъпка · ' +
@@ -356,7 +360,9 @@ function renderQuote(article, catalog, mode = state.priceMode) {
   } else if (price.amount == null) {
     value.append(node('small', 'muted price-inactive', price.description));
   } else {
-    value.append(node('strong', 'price', eur(price.amount) + (article.unit === 'бр.' ? ' / бр.' : '')), node('small', 'muted', price.description));
+    const descriptionClass = price.description === 'Редовна · с ДДС' ? 'muted quote-gross-regular' : 'muted';
+    value.append(node('strong', 'price', eur(price.amount) + (article.unit === 'бр.' ? ' / бр.' : '')),
+      node('small', descriptionClass, price.description));
   }
   if (price.estimate && price.individual != null) {
     value.append(node('small', 'muted quote-official', 'Официална индивидуална ' + eur(price.individual)));
@@ -483,7 +489,7 @@ function articlePage(articles, editable, searchOptions) {
     if (details) copy.append(node('small', 'muted row-meta', details));
     row.append(copy);
     row.append(renderQuote(article, catalog));
-    if (editable) row.append(button('Редактирай', () => openEditor('articles', article), 'secondary'));
+    if (editable) row.append(button('Редактирай', () => openEditor('articles', article), 'secondary catalog-edit-article'));
     list.append(row);
   }
   return list;

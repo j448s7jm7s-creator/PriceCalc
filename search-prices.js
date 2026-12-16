@@ -1,4 +1,29 @@
+const storefrontId = /^(?:balkanyug|salex|neoform|lotos|gstroy-web):product:/i;
+const storefrontPriceSource = /^(?:Балкан Юг|Salex|Neoform|Lotos Trading|GStroy) · (?:публична цена в EUR · неуточнен ДДС|EUR · ДДС не е посочен в картата)$/i;
+
+export function withStorefrontVAT(article) {
+  if (!storefrontId.test(article.externalId ?? '') && !storefrontPriceSource.test(article.priceSource ?? '')) return article;
+  let priced = article;
+  for (const [generic, gross, net] of [
+    ['listPriceCents', 'listGrossPriceCents', 'listNetPriceCents'],
+    ['priceCents', 'grossPriceCents', 'netPriceCents'],
+    ['individualPriceCents', 'individualGrossPriceCents', 'individualNetPriceCents'],
+  ]) {
+    if (!validPrice(article[generic]) || validPrice(article[gross]) || validPrice(article[net])) continue;
+    if (priced === article) priced = {...article};
+    const amount = article[generic];
+    priced[gross] = amount;
+    priced[net] = Number((BigInt(amount) * 5n + 3n) / 6n);
+    delete priced[generic];
+  }
+  return priced;
+}
+
 export function articlePrice(article, mode) {
+  return typedArticlePrice(withStorefrontVAT(article), mode);
+}
+
+function typedArticlePrice(article, mode) {
   const withTax = mode === 'gross';
   const suffix = withTax ? 'Gross' : 'Net';
   const label = withTax ? 'с ДДС' : 'без ДДС';
@@ -59,7 +84,8 @@ function standardPrice(article, mode) {
 }
 
 export function priceQuote(article, mode, catalogDiscount) {
-  const official = articlePrice(article, mode);
+  article = withStorefrontVAT(article);
+  const official = typedArticlePrice(article, mode);
   const regular = standardPrice(article, mode);
   const tax = mode === 'gross' ? 'с ДДС' : 'без ДДС';
   const typedIndividual = article[mode === 'gross' ? 'individualGrossPriceCents' : 'individualNetPriceCents'];

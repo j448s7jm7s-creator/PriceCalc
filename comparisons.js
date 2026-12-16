@@ -1,4 +1,4 @@
-import {articlePrice} from './search-prices.js';
+import {articlePrice, withStorefrontVAT} from './search-prices.js';
 
 export const comparisonSchemaVersion = 1;
 export const comparisonSorts = {manual: 'Ръчно', low: 'Най-евтин първо', high: 'Най-скъп първо', alpha: 'Азбучно'};
@@ -7,6 +7,7 @@ const dates = new Intl.DateTimeFormat('sv-SE', {year: 'numeric', month: '2-digit
 const collator = new Intl.Collator('bg', {sensitivity: 'base', numeric: true});
 
 function catalogPrices(article) {
+  article = withStorefrontVAT(article);
   function priceFor(mode) {
     const {amount} = articlePrice({...article, priceCents: null, individualPriceCents: null, listPriceCents: null}, mode);
     return amount ?? null;
