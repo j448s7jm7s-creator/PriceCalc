@@ -525,6 +525,49 @@ function addMarked() {
   return comparisons.addFromCatalog([...marked].map(id => articles.get(id)).filter(Boolean));
 }
 
+let searchRowObserver;
+
+function showVirtualSearchRows(container, articles, options) {
+  const panel = node('div', 'search-virtual-list');
+  const chunks = new Map();
+  const chunkSize = 10;
+  for (let start = 0; start < articles.length; start += chunkSize) {
+    const rows = articles.slice(start, start + chunkSize);
+    const placeholder = node('div', 'search-row-window');
+    placeholder.style.minHeight = rows.length * 82 + 'px';
+    chunks.set(placeholder, rows);
+    panel.append(placeholder);
+  }
+  container.replaceChildren(panel);
+  const mount = target => {
+    if (target.firstChild) return;
+    target.append(articlePage(chunks.get(target), false, options));
+    target.style.minHeight = '';
+  };
+  if (!('IntersectionObserver' in window)) {
+    for (const target of chunks.keys()) mount(target);
+    return;
+  }
+  mount(panel.firstChild);
+  searchRowObserver = new IntersectionObserver((entries, observer) => {
+    if (!panel.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    if (!panel.getClientRects().length) return;
+    for (const {target, isIntersecting} of entries) {
+      if (isIntersecting) mount(target);
+      else if (target.firstChild && !target.contains(document.activeElement)) {
+        const height = target.getBoundingClientRect().height;
+        if (height <= 0) continue;
+        target.style.minHeight = height + 'px';
+        target.replaceChildren();
+      }
+    }
+  }, {rootMargin: '400px 0px'});
+  for (const target of chunks.keys()) searchRowObserver.observe(target);
+}
+
 const search = createSearch({
   node, button, icon, selected: marked, addSelected: addMarked,
   recent: () => state.recentSearches,
@@ -536,6 +579,11 @@ const search = createSearch({
   getMode: () => state.priceMode,
   onError: message => reportError(new Error(message)),
   showResults(container, articles, options) {
+    searchRowObserver?.disconnect();
+    if (options.resultCount > 50 && articles.length > 10) {
+      showVirtualSearchRows(container, articles, options);
+      return;
+    }
     let list;
     if (articles.length) list = articlePage(articles, false, options);
     else if (!state.articles.length) list = empty('catalogs', 'Все още няма артикули',

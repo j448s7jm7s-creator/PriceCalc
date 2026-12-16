@@ -1,13 +1,26 @@
-import {SearchIndex} from './search-index.js';
+import {projectArticles, SearchIndex} from './search-index.js';
 
 let index;
+let articles;
+let catalogs;
 self.onmessage = ({data}) => {
   try {
-    if (data.type === 'index') {
-      index = new SearchIndex(data.articles, data.catalogs);
-      self.postMessage({type: 'ready'});
-    } else {
-      self.postMessage({type: 'result', task: data.task, result: index.search(data.options)});
+    switch (data.type) {
+      case 'index-start':
+        articles = [];
+        catalogs = data.catalogs;
+        break;
+      case 'index-chunk':
+        articles.push(...data.articles);
+        break;
+      case 'index-finish':
+        index = new SearchIndex(projectArticles(articles, catalogs), catalogs);
+        articles = catalogs = undefined;
+        self.postMessage({type: 'ready'});
+        break;
+      case 'query':
+        self.postMessage({type: 'result', task: data.task, result: index.search(data.options)});
+        break;
     }
   } catch (error) {
     self.postMessage({type: 'error', task: data.task, message: error.message});

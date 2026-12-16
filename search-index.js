@@ -136,13 +136,34 @@ function indexedPrice(article, mode, discount) {
   return {amount, comparable};
 }
 
+const codeFields = ['code', 'orderCode', 'barcode', 'manufacturerCode', 'manufacturerInd', 'externalId'];
+const primaryFields = ['name', 'manufacturer', 'supplier'];
+const metadataFields = new Set(['id', 'catalogId', 'revision', 'exchangeId', 'importKey',
+  'createdAt', 'updatedAt', 'updatedDate', 'pricesUpdatedAt', 'gross', 'net', 'favorite']);
+const mediaFields = new Set(['images', 'image', 'data', 'dataUrl', 'base64']);
+
+export function searchArticlePayload(article) {
+  const {images, ...fields} = article;
+  if (Array.isArray(images)) {
+    fields.imageText = images.flatMap(image => [image?.alt, image?.caption].filter(Boolean));
+  } else if (typeof images === 'string' && !/^data:/i.test(images)) fields.imageText = images;
+  return fields;
+}
+
+function indexTextFields(value, addText) {
+  if (typeof value === 'string') {
+    if (!/^data:/i.test(value)) addText(value);
+  } else if (value && typeof value === 'object') {
+    for (const [key, nested] of Object.entries(value)) {
+      if (!metadataFields.has(key) && !mediaFields.has(key)) indexTextFields(nested, addText);
+    }
+  }
+}
+
 export function projectArticles(articles, catalogs = []) {
   const discounts = new Map(catalogs.map(catalog => [catalog.id, catalog.quoteDiscountBps]));
   return articles.map(article => ({
-    ...Object.fromEntries(['id', 'name', 'code', 'orderCode', 'barcode', 'manufacturerCode', 'manufacturerInd',
-      'externalId', 'catalogId', 'manufacturer', 'supplier', 'category', 'subcategory', 'family',
-      'specifications', 'dimensions', 'description', 'notes', 'updatedDate', 'updatedAt', 'createdAt']
-      .map(field => [field, article[field]])),
+    ...searchArticlePayload(article),
     nominalLength: moventoNominalLength(article),
     kind: article.kind || 'article',
     gross: indexedPrice(article, 'gross', discounts.get(article.catalogId)),
@@ -150,33 +171,78 @@ export function projectArticles(articles, catalogs = []) {
   }));
 }
 
+function trigrams(word) {
+  const grams = new Set();
+  for (let i = 0; i + 2 < word.length; i++) grams.add(word.slice(i, i + 3));
+  return grams;
+}
+
+function lowerBound(sorted, key) {
+  let left = 0;
+  let right = sorted.length;
+  while (left < right) {
+    const mid = (left + right) >>> 1;
+    if (sorted[mid] < key) left = mid + 1;
+    else right = mid;
+  }
+  return left;
+}
+
+function combinedMatches(postings) {
+  if (!postings.length) return new Map();
+  if (postings.length === 1) return postings[0];
+  const [first, ...rest] = [...postings].sort((a, b) => a.size - b.size);
+  const hits = new Map();
+  for (const [id, score] of first) {
+    let total = score;
+    for (const posting of rest) {
+      const match = posting.get(id);
+      if (match === undefined) { total = 0; break; }
+      total += match;
+    }
+    if (total) hits.set(id, total);
+  }
+  return hits;
+}
+
 export class SearchIndex {
   constructor(articles, catalogs) {
-    this.articles = articles;
+    this.articles = articles.map(({id, name, gross, net}) => ({id, name, gross, net}));
     this.catalogs = new Map(catalogs.map(({id, name}) => [id, name]));
     this.words = new Map();
     this.codes = new Map();
     this.expansions = new Map();
+    const parsedText = new Map();
+    const handled = new Set([...primaryFields, ...codeFields, 'specifications', 'dimensions', 'nominalLength']);
     this.records = articles.map((article, id) => {
       const dimensions = new Set();
       const addText = (text, weight, inferDimensions = false, dimensionsField = false) => {
         if (!text) return;
-        const parsed = parse(text, dimensionsField, true);
+        const key = (dimensionsField ? 'd:' : 't:') + text;
+        let parsed = parsedText.get(key);
+        if (!parsed) {
+          parsed = parse(text, dimensionsField, true);
+          if (parsedText.size >= 256) parsedText.delete(parsedText.keys().next().value);
+          parsedText.set(key, parsed);
+        }
         for (const term of parsed.terms) addPosting(this.words, term, id, weight);
         if (inferDimensions) for (const dimension of parsed.dimensions) dimensions.add(dimension);
       };
-      addText(article.name, 9, true);
-      addText(article.specifications, 6, true);
-      addText(article.dimensions, 6, true, true);
-      addText(article.nominalLength, 6, true, true);
-      addText(article.description, 4, true);
-      for (const field of ['category', 'subcategory', 'family', 'manufacturer', 'supplier', 'notes']) addText(article[field], 3);
-      addText(this.catalogs.get(article.catalogId), 2);
-      for (const field of ['code', 'orderCode', 'barcode', 'manufacturerCode', 'manufacturerInd', 'externalId']) {
+      for (const field of primaryFields) addText(article[field], field === 'name' ? 14 : 9, field === 'name');
+      for (const field of ['specifications', 'dimensions', 'nominalLength']) {
+        indexTextFields(article[field], value => addText(value, 6, true, field !== 'specifications'));
+      }
+      for (const [field, value] of Object.entries(article)) {
+        if (handled.has(field) || metadataFields.has(field) || mediaFields.has(field)) continue;
+        indexTextFields(value, text => addText(text, 3, ['description', 'components', 'technicalCharacteristics'].includes(field)));
+      }
+      addText(this.catalogs.get(article.catalogId), 4);
+      for (const field of codeFields) {
         const code = literal(article[field]);
         if (code) {
           addPosting(this.codes, code, id, 100);
-          if (/\d/.test(code)) addPosting(this.words, '!' + code, id, 10);
+          if (!/\d/.test(code)) addText(code, 12);
+          if (/\d/.test(code)) addPosting(this.words, '!' + code, id, 12);
         }
       }
       return {
@@ -185,34 +251,62 @@ export class SearchIndex {
         date: dateRank(article.updatedDate) || dateRank(article.updatedAt) || dateRank(article.createdAt),
       };
     });
-    this.vocabulary = [...this.words.keys()].filter(word => /^[a-z]+$/.test(word));
-    this.numbers = [...this.words.keys()].filter(word => /^#\d+(?:\.\d+)?$/.test(word));
+    this.vocabulary = [...this.words.keys()].filter(word => /^[a-z]+$/.test(word)).sort();
+    this.numbers = [...this.words.keys()].filter(word => /^#\d+(?:\.\d+)?$/.test(word)).sort();
+    this.grams = new Map();
+    this.lengths = new Map();
+    for (const word of this.vocabulary) {
+      if (!this.lengths.has(word.length)) this.lengths.set(word.length, []);
+      this.lengths.get(word.length).push(word);
+      for (const gram of trigrams(word)) {
+        if (!this.grams.has(gram)) this.grams.set(gram, []);
+        this.grams.get(gram).push(word);
+      }
+    }
   }
 
-  matches(term, partialNumber = false) {
-    const key = partialNumber ? 'prefix:' + term : term;
+  matches(term, partialNumber = false, fuzzy = false) {
+    const key = partialNumber ? 'prefix:' + term : fuzzy ? 'fuzzy:' + term : term;
     if (this.expansions.has(key)) return this.expansions.get(key);
-    const result = new Map();
+    const result = fuzzy ? new Map(this.matches(term)) : new Map();
     const add = (word, score) => {
       for (const [id, weight] of this.words.get(word) ?? []) {
         result.set(id, Math.max(result.get(id) ?? 0, score + (weight / 10)));
       }
     };
-    add(term, 9);
-    if (partialNumber) {
-      for (const word of this.numbers) if (word !== term && word.startsWith(term)) add(word, 6);
-    }
-    if (/^[a-z]+$/.test(term)) {
-      for (const word of this.vocabulary) {
-        if (word === term) continue;
-        if (word.startsWith(term)) add(word, 6);
-        else if (term.length >= 4 && word.includes(term)) add(word, 4);
-        else if (term.length >= 4 && word.length >= 4 &&
-            near(term, word, term.length >= 8 ? 2 : 1)) add(word, 2);
+    if (fuzzy) {
+      const limit = term.length >= 8 ? 2 : 1;
+      const letters = new Set(term);
+      for (let length = Math.max(4, term.length - limit); length <= term.length + limit; length++) {
+        for (const word of this.lengths.get(length) ?? []) {
+          let missing = 0;
+          for (const letter of letters) if (!word.includes(letter)) missing++;
+          if (missing <= limit && !word.includes(term) && near(term, word, limit)) add(word, 2);
+        }
+      }
+    } else {
+      add(term, 9);
+      if (partialNumber || /^[a-z]+$/.test(term)) {
+        const vocabulary = partialNumber ? this.numbers : this.vocabulary;
+        for (let i = lowerBound(vocabulary, term); vocabulary[i]?.startsWith(term); i++) {
+          if (vocabulary[i] !== term) add(vocabulary[i], 6);
+        }
+      }
+      if (/^[a-z]{4,}$/.test(term)) {
+        let smallest;
+        for (const gram of trigrams(term)) {
+          const words = this.grams.get(gram) ?? [];
+          if (!smallest || words.length < smallest.length) smallest = words;
+        }
+        for (const word of smallest) {
+          if (!word.startsWith(term) && word.includes(term)) add(word, 4);
+        }
       }
     }
-    if (this.expansions.size >= 64) this.expansions.delete(this.expansions.keys().next().value);
-    this.expansions.set(key, result);
+    if (result.size <= 12000) {
+      if (this.expansions.size >= 32) this.expansions.delete(this.expansions.keys().next().value);
+      this.expansions.set(key, result);
+    }
     return result;
   }
 
@@ -223,35 +317,36 @@ export class SearchIndex {
     // Submitted queries, explicit units and complete three-digit lengths stay exact.
     const shortNumber = !submitted && /\s([1-9]\d?)$/.exec(query)?.[1];
     const partial = shortNumber && terms.some(term => /^[a-z]+$/.test(term)) ? '#' + shortNumber : null;
-    const postings = terms.map(term => this.matches(term, term === partial)).sort((a, b) => a.size - b.size);
-    let candidates;
-    if (postings.length) {
-      const [first, ...rest] = postings;
-      candidates = new Map();
-      for (const [id, score] of first) {
-        if (rest.every(posting => posting.has(id))) {
-          candidates.set(id, rest.reduce((total, posting) => total + posting.get(id), score));
-        }
-      }
-    } else if (!query.trim()) {
-      candidates = new Map(this.articles.map((_, id) => [id, 0]));
-    } else {
-      candidates = new Map();
+    const postings = terms.map(term => this.matches(term, term === partial));
+    const canFuzz = term => /^[a-z]{4,64}$/.test(term) && !this.words.has(term);
+    const browse = !query.trim();
+    let candidates = browse ? this.articles.entries() : combinedMatches(postings);
+    if (terms.length && !direct?.size && !candidates.size &&
+        terms.some(canFuzz) && terms.every((term, i) => postings[i].size || canFuzz(term))) {
+      candidates = combinedMatches(terms.map((term, i) => canFuzz(term) ? this.matches(term, false, true) : postings[i]));
     }
-    for (const [id] of direct ?? []) if (!candidates.has(id)) candidates.set(id, 0);
 
     const counts = Object.fromEntries(facetKeys.map(key => [key, new Map()]));
     const facetTotals = Object.fromEntries(facetKeys.map(key => [key, 0]));
     const hits = [];
     const priceCounts = {eligible: 0, matched: 0};
     const favoriteSet = favorites == null ? null : new Set(favorites);
-    for (const [id, score] of candidates) {
+    if (direct?.size) {
+      const missing = [...direct.keys()].filter(id => !candidates.has(id));
+      if (missing.length) {
+        candidates = new Map(candidates);
+        for (const id of missing) candidates.set(id, 0);
+      }
+    }
+    const activeFacets = facetKeys.filter(key => filters[key]);
+    const priceFiltered = filters.min != null || filters.max != null;
+    for (const [id, rank] of candidates) {
+      const score = browse ? 0 : rank;
       if (favoriteSet && !favoriteSet.has(this.articles[id].id)) continue;
       const {facets: values, date} = this.records[id];
       let excludedFacet;
       let failures = 0;
-      for (const key of facetKeys) {
-        if (!filters[key]) continue;
+      for (const key of activeFacets) {
         const matches = key === 'dimensions' ? values[key].has(filters[key]) : values[key] === filters[key];
         if (!matches) {
           excludedFacet = key;
@@ -261,7 +356,6 @@ export class SearchIndex {
       if (failures > 1) continue;
       const article = this.articles[id];
       const price = article[mode];
-      const priceFiltered = filters.min != null || filters.max != null;
       const pricePass = !priceFiltered || (price.comparable &&
         (filters.min == null || price.amount >= filters.min) &&
         (filters.max == null || price.amount <= filters.max));
@@ -269,10 +363,11 @@ export class SearchIndex {
       if (!pricePass) continue;
       for (const key of failures ? [excludedFacet] : facetKeys) {
         facetTotals[key]++;
-        const options = key === 'dimensions' ? values[key] : [values[key]];
-        for (const option of options) {
-          if (option) counts[key].set(option, (counts[key].get(option) ?? 0) + 1);
-        }
+        const option = values[key];
+        const counter = counts[key];
+        if (key === 'dimensions') {
+          for (const dimension of option) counter.set(dimension, (counter.get(dimension) ?? 0) + 1);
+        } else if (option) counter.set(option, (counter.get(option) ?? 0) + 1);
       }
       if (!failures) {
         if (price.comparable) priceCounts.matched++;

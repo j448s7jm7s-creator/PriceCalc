@@ -128,3 +128,18 @@ test('narrows unfinished words and short dimensions without relaxing completed d
   assert.deepEqual(search('movento 500'), ['500']);
   for (const query of ['movento 50 ', 'movento 50 мм', 'SYN5']) assert.deepEqual(search(query), []);
 });
+
+test('indexes the complete description and nested technical text while prioritizing identity fields', () => {
+  const values = [
+    {id: 'description', name: 'Поставка', description: 'Покритие '.repeat(10000) + ' неръждаем ригел и Орион'},
+    {id: 'title', name: 'Панта Орион'},
+    {id: 'supplier', name: 'Монтажна плочка', supplier: 'Орион'},
+    {id: 'components', name: 'Комплект', components: [{name: 'Телескопична кошница'}],
+      technicalCharacteristics: {материал: 'месинг', товар: '30 кг'}},
+  ];
+  const sample = new SearchIndex(projectArticles(values), []);
+  assert.deepEqual(sample.search({query: 'неръждаем ригел'}).ids, ['description']);
+  assert.deepEqual(sample.search({query: 'орион'}).ids, ['title', 'supplier', 'description']);
+  assert.deepEqual(sample.search({query: 'телескопична месинг 30 кг'}).ids, ['components']);
+  assert.deepEqual(sample.search({query: 'телескопична месинг 31 кг'}).ids, []);
+});

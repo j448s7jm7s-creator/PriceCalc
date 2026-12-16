@@ -1,4 +1,4 @@
-import {facets, projectArticles} from './search-index.js';
+import {facets, searchArticlePayload} from './search-index.js';
 
 const sorts = {
   best: 'Най-добро съвпадение', low: 'Най-ниска цена', high: 'Най-висока цена',
@@ -32,6 +32,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
 
   function index(data) {
     if (workspace === data) return;
+    const previous = workspace;
     workspace = data;
     byId = new Map(data.articles.map(article => [article.id, article]));
     for (const id of selected) if (!byId.has(id)) selected.delete(id);
@@ -40,6 +41,16 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
     const articles = data.articles.filter(article => !inactive.has(article.catalogId));
     searchableCount = articles.length;
     if (inactive.has(view.filters.catalogId)) delete view.filters.catalogId;
+    if (worker && previous && previous.catalogs.length === data.catalogs.length &&
+        previous.articles.length === data.articles.length &&
+        data.catalogs.every((catalog, i) => {
+          const old = previous.catalogs[i];
+          return old.id === catalog.id && old.name === catalog.name && old.inactive === catalog.inactive &&
+            old.quoteDiscountBps === catalog.quoteDiscountBps;
+        }) && data.articles.every((article, i) => {
+          const old = previous.articles[i];
+          return old.id === article.id && old.revision === article.revision && old.updatedAt === article.updatedAt;
+        })) return;
     worker?.terminate();
     ready = false;
     active = undefined;
@@ -60,7 +71,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
         if (failed) failed.finish(null, response.message);
         else onError(response.message);
         pending = undefined;
-      } else if (completed && !pending && response.task === completed.id) {
+      } else if (completed && !pending && completed.id === task && response.task === completed.id) {
         completed.finish(response.result);
       }
       advance();
@@ -71,7 +82,20 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       if (active || pending) (pending ?? active).finish(null, message);
       else onError(message);
     };
-    current.postMessage({type: 'index', articles: projectArticles(articles, catalogs), catalogs});
+    current.postMessage({type: 'index-start', catalogs});
+    const batchSize = 1000;
+    let offset = 0;
+    function sendBatch() {
+      if (worker !== current) return;
+      if (offset >= articles.length) {
+        current.postMessage({type: 'index-finish'});
+        return;
+      }
+      current.postMessage({type: 'index-chunk', articles: articles.slice(offset, offset + batchSize).map(searchArticlePayload)});
+      offset += batchSize;
+      setTimeout(sendBatch, 0);
+    }
+    sendBatch();
   }
 
   function render(container, data, onReady) {
@@ -273,7 +297,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       }
       priceCount.textContent = response.priceCounts.matched + ' от ' + response.priceCounts.eligible + ' с приложима цена';
       showResults(results, response.ids.map(id => byId.get(id)), {
-        query: view.query, searchableCount, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
+        query: view.query, searchableCount, resultCount: response.total, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
         selected, select(id, checked) {
           if (checked) selected.add(id);
           else selected.delete(id);
@@ -289,7 +313,9 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       onReady = undefined;
     }
 
+    let typingTimer;
     function request(resetPage) {
+      clearTimeout(typingTimer);
       if (resetPage) view.page = 0;
       const options = {...view, filters: {...view.filters}, mode: getMode(),
         favorites: view.favoritesOnly ? favoriteIds() : null};
@@ -305,14 +331,25 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       advance();
     }
 
-    function setQuery(value) {
+    function setQuery(value, defer = false) {
       if (input.value !== value) input.value = value;
       view.query = value;
       view.submitted = false;
-      request(true);
+      if (!defer) {
+        request(true);
+        return;
+      }
+      clearTimeout(typingTimer);
+      pending = undefined;
+      task++;
+      clearQuery.hidden = !value;
+      typingTimer = setTimeout(() => {
+        if (container.contains(field)) request(true);
+      }, 175);
     }
-    input.addEventListener('input', () => {
-      setQuery(input.value);
+    input.addEventListener('input', event => {
+      if (event.isComposing) return;
+      setQuery(input.value, true);
       historyDirty = true;
       clearTimeout(historyTimer);
       historyTimer = setTimeout(remember, 600);

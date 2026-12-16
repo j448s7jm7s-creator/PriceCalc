@@ -510,3 +510,6 @@ body.article-view { overflow: hidden; }
 }
 .article-screen-toolbar .back { padding-inline: 8px; }
 #article-details > .article-favorite-heading { padding-block: 10px; }
+
+.search-virtual-list { overflow-anchor: auto; }
+.search-row-window + .search-row-window { margin-top: 4px; }
