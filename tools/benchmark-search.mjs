@@ -30,11 +30,22 @@ for (const size of [10000, 50000, 100000]) {
   const start = performance.now();
   const index = new SearchIndex(projectArticles(articles, catalogs), catalogs);
   const buildMs = performance.now() - start;
-  const times = queries.map(query => {
-    const start = performance.now();
-    const {total} = index.search({query});
-    return {query, ms: Number((performance.now() - start).toFixed(2)), total};
-  });
-  const sorted = times.map(entry => entry.ms).sort((a, b) => a - b);
-  console.log(JSON.stringify({size, buildMs: Number(buildMs.toFixed(1)), medianMs: sorted[5], maxMs: sorted.at(-1), times}));
+  const runs = 5;
+  const times = [];
+  for (let run = 0; run < runs; run++) {
+    for (const query of queries) {
+      const start = performance.now();
+      const {total} = index.search({query});
+      times.push({query, ms: Number((performance.now() - start).toFixed(2)), total});
+    }
+  }
+  const distribution = values => {
+    const sorted = values.slice().sort((a, b) => a - b);
+    return {median: sorted[Math.floor(sorted.length / 2)],
+      p95: sorted[Math.ceil(sorted.length * .95) - 1], max: sorted.at(-1)};
+  };
+  console.log(JSON.stringify({size, buildMs: Number(buildMs.toFixed(1)), runs,
+    cold: distribution(times.slice(0, queries.length).map(entry => entry.ms)),
+    all: distribution(times.map(entry => entry.ms)),
+    queryTotals: times.slice(0, queries.length).map(({query, total}) => [query, total])}));
 }

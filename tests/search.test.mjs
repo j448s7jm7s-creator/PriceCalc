@@ -49,7 +49,7 @@ test('technical numbers, dimensions and digit-containing codes are strict', () =
   assert.deepEqual(ids('скоба 510x400 мм'), []);
   assert.deepEqual(ids('DEMO.002'), []);
   assert.deepEqual(ids('0001235'), []);
-  assert.deepEqual(ids('0001234'), ['target']);
+  assert.deepEqual(ids('0001234'), []);
 });
 
 test('exact code wins, and zero, missing and unspecified prices cannot rank as cheapest', () => {
@@ -126,7 +126,8 @@ test('narrows unfinished words and short dimensions without relaxing completed d
   assert.deepEqual(search('movento 5'), ['500', '550']);
   assert.deepEqual(search('movento 50'), ['500']);
   assert.deepEqual(search('movento 500'), ['500']);
-  for (const query of ['movento 50 ', 'movento 50 мм', 'SYN5']) assert.deepEqual(search(query), []);
+  assert.deepEqual(search('SYN5'), ['500', '550']);
+  for (const query of ['movento 50 ', 'movento 50 мм']) assert.deepEqual(search(query), []);
 });
 
 test('indexes the complete description and nested technical text while prioritizing identity fields', () => {
@@ -139,7 +140,96 @@ test('indexes the complete description and nested technical text while prioritiz
   ];
   const sample = new SearchIndex(projectArticles(values), []);
   assert.deepEqual(sample.search({query: 'неръждаем ригел'}).ids, ['description']);
-  assert.deepEqual(sample.search({query: 'орион'}).ids, ['title', 'supplier', 'description']);
+  assert.deepEqual(sample.search({query: 'орион'}).ids, ['supplier']);
   assert.deepEqual(sample.search({query: 'телескопична месинг 30 кг'}).ids, ['components']);
   assert.deepEqual(sample.search({query: 'телескопична месинг 31 кг'}).ids, []);
+});
+
+const refinement = new SearchIndex(projectArticles([
+  {id: 'blum', name: 'Водач Blum', manufacturer: 'Blum', supplier: 'GStroy',
+    category: 'Водачи за чекмеджета', code: 'BL-5000-AB', description: 'Плавно затваряне. Дължина 50 cm.',
+    listGrossPriceCents: 1600, quoteDiscountBps: 1000, unit: 'комплект'},
+  {id: 'conti', name: 'Водач с плавно затваряне', brand: 'D’conti', supplier: 'Балкан Юг',
+    family: 'Мебелен обков', specifications: 'Товароносимост 30 кг', description: 'Дължина: 500. Усилен канал.',
+    listGrossPriceCents: 1200, unit: 'бр.'},
+  {id: 'conti550', name: 'Водач 550 мм', manufacturer: 'Dconti', supplier: 'Balkan Jug',
+    category: 'Водачи', listGrossPriceCents: 900},
+  {id: 'salex', name: 'Водач 500 мм', manufacturer: 'Blum', supplier: 'Salex', category: 'Водачи',
+    listGrossPriceCents: 1150, unit: 'бр.'},
+  {id: 'wrong-size', name: 'Водач 500-AR', code: 'AR-500', supplier: 'GStroy',
+    description: 'Каталожна цена 500 евро. Код 500. Марка Blum.', listGrossPriceCents: 50000},
+  {id: 'mechanism', name: 'Механизъм за бутилки', category: 'Механизми',
+    description: 'Съдържа водач 500 мм. Доставчик Балкан Юг; съвместим с Blum.', supplier: 'Друг'},
+  {id: 'profile', name: 'Алуминиев профил за врата', category: 'Профили', unit: 'м', listGrossPriceCents: 260},
+  {id: 'hinge', name: 'Панта за алуминиев профил', category: 'Панти', manufacturer: 'Блум',
+    supplier: 'Балкан Юг', listGrossPriceCents: 199, barcode: '987654321', externalId: 'nomenclature:0931'},
+  {id: 'cheap', name: 'Черна дръжка', category: 'Дръжки', listGrossPriceCents: 180, unit: 'бр.'},
+  {id: 'gold', name: 'Златна дръжка', category: 'Дръжки', listGrossPriceCents: 240, unit: 'бр.'},
+  {id: 'metre', name: 'Черна дръжка профилна', category: 'Дръжки', listGrossPriceCents: 270, unit: 'м'},
+  {id: 'unpriced', name: 'Черна дръжка', category: 'Дръжки'},
+  {id: 'fallback', name: 'Амортисьор', description: 'Неръждаем цилиндър' , manufacturer: 'Blum', supplier: 'GStroy'},
+  {id: 'ambiguous', name: 'Контра', manufacturer: 'Гама'},
+  {id: 'ambiguous-supplier', name: 'Резе', supplier: 'Гама'},
+  {id: 'ambiguous-text', name: 'Пластина Гама'},
+]), []);
+const refined = (query, options) => refinement.search({query, submitted: true, ...options});
+
+test('enforces structured supplier, maker, aliases, product type and confirmed dimensions simultaneously', () => {
+  const cases = [
+    ['blum водач', ['blum', 'salex']], ['балкан панти', ['hinge']],
+    ['blum водач gstroi', ['blum']], ['blum водач gtroy', ['blum']],
+    ['гстрой блум vodaч', ['blum']], ['балкан юг водач d’conti', ['conti', 'conti550']],
+    ['balkan jug vodaч Dconti 500', ['conti']], ['балкан юг водач d’conti 500', ['conti']],
+    ['ал профил', ['profile']], ['водач 50mm', []], ['водач усилен канал', ['conti']],
+  ];
+  for (const [query, expected] of cases) assert.deepEqual(new Set(refined(query).ids), new Set(expected), query);
+  for (const size of ['500', '500mm', '500 mm', '500 мм']) {
+    assert.deepEqual(new Set(refined('водач ' + size).ids), new Set(['blum', 'conti', 'salex']));
+  }
+  const filters = {supplier: 'Salex'};
+  assert.deepEqual(refined('blum водач gstroi', {filters}).ids, []);
+  assert.deepEqual(refined('blum водач', {filters}).ids, ['salex']);
+  assert.deepEqual(refined('гама').ids.sort(), ['ambiguous', 'ambiguous-supplier', 'ambiguous-text']);
+});
+
+test('prioritizes only matching favorites in relevance and respects price order', () => {
+  const starred = ['blum', 'mechanism', 'wrong-size', 'hinge'];
+  assert.equal(refined('водач 500', {starred}).ids[0], 'blum');
+  assert.deepEqual(refined('водач 500', {starred, sort: 'low'}).ids, ['salex', 'conti', 'blum']);
+  assert.equal(refined('blum водач', {starred}).ids[0], 'blum');
+  assert.deepEqual(refined('балкан панти', {starred}).ids, ['hinge']);
+  assert.deepEqual(refined('ал профил', {starred}).ids, ['profile']);
+});
+
+test('supports natural EUR ranges on final gross prices and respects explicit units and manual bounds', () => {
+  for (const query of ['дръжка от 2 до 3 евро', 'дръжка 2-3€']) {
+    assert.deepEqual(new Set(refined(query).ids), new Set(['gold', 'metre']), query);
+  }
+  assert.deepEqual(new Set(refined('дръжка до 3 евро').ids), new Set(['cheap', 'gold', 'metre']));
+  assert.deepEqual(new Set(refined('черна дръжка до 5€').ids), new Set(['cheap', 'metre']));
+  assert.deepEqual(new Set(refined('водач 500 до 15€', {mode: 'net'}).ids), new Set(['blum', 'conti', 'salex']));
+  assert.deepEqual(refined('панта blum до 2€').ids, ['hinge']);
+  assert.deepEqual(refined('дръжка до 3€ / м').ids, ['metre']);
+  assert.deepEqual(refined('дръжка до 3€', {filters: {min: 250}}).ids, ['metre']);
+});
+
+test('applies exclusions and labels approximation without admitting unrelated or excluded records', () => {
+  assert.deepEqual(new Set(refined('blum -водач').ids), new Set(['hinge', 'fallback']));
+  assert.deepEqual(refined('blum -водач -панта').ids, ['fallback']);
+  assert.deepEqual(new Set(refined('дръжка -златна').ids), new Set(['cheap', 'metre', 'unpriced']));
+  assert.deepEqual(new Set(refined('водач 500 -Салекс', {starred: ['salex']}).ids), new Set(['blum', 'conti']));
+  const fuzzy = refined('blum gstroi нерждаем цилиндър');
+  assert.equal(fuzzy.approximate, true);
+  assert.deepEqual(fuzzy.ids, ['fallback']);
+  assert.deepEqual(refined('blum gstroi нерждаем цилиндър -амортисьор').ids, []);
+});
+
+test('finds intentional code prefixes and ignores barcodes and nomenclature identifiers', () => {
+  assert.deepEqual(refined('BL-5000-AB').ids, ['blum']);
+  assert.deepEqual(refined('BL-5000').ids, ['blum']);
+  assert.deepEqual(refined('код: BL-5').ids, ['blum']);
+  assert.deepEqual(refined('blum BL-5000').ids, ['blum']);
+  assert.deepEqual(refined('987654321').ids, []);
+  assert.deepEqual(refined('nomenclature:0931').ids, []);
+  assert.deepEqual(refined('водач 500').ids.includes('wrong-size'), false);
 });

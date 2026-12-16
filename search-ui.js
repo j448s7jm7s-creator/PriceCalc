@@ -22,6 +22,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
   let updateFavorites;
   let byId = new Map();
   let searchableCount = 0;
+  let stars;
 
   function advance() {
     if (!ready || active || !pending) return;
@@ -34,6 +35,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
     if (workspace === data) return;
     const previous = workspace;
     workspace = data;
+    stars = undefined;
     byId = new Map(data.articles.map(article => [article.id, article]));
     for (const id of selected) if (!byId.has(id)) selected.delete(id);
     const inactive = new Set(data.catalogs.filter(catalog => catalog.inactive === true).map(catalog => catalog.id));
@@ -280,7 +282,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
         return;
       }
       view.page = response.page;
-      title.textContent = (view.favoritesOnly ? 'Любими' : view.query.trim() ? 'Резултати' : 'Артикули') + ' · ' + response.total;
+      title.textContent = (view.favoritesOnly ? 'Любими' : view.query.trim() ? 'Резултати' : 'Артикули') + ' · ' + response.total + (response.approximate ? ' · Приблизителни' : '') + (response.priceQuery ? ' · диапазон с ДДС' : '');
       for (const [key, select] of selectors) {
         const chosen = view.filters[key] ?? '';
         const options = response.facets[key];
@@ -297,7 +299,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       }
       priceCount.textContent = response.priceCounts.matched + ' от ' + response.priceCounts.eligible + ' с приложима цена';
       showResults(results, response.ids.map(id => byId.get(id)), {
-        query: view.query, searchableCount, resultCount: response.total, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
+        query: view.query, searchableCount, resultCount: response.total, priceQuery: response.priceQuery, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
         selected, select(id, checked) {
           if (checked) selected.add(id);
           else selected.delete(id);
@@ -317,8 +319,9 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
     function request(resetPage) {
       clearTimeout(typingTimer);
       if (resetPage) view.page = 0;
+      const ids = view.favoritesOnly || view.sort === 'best' ? (stars ??= favoriteIds()) : null;
       const options = {...view, filters: {...view.filters}, mode: getMode(),
-        favorites: view.favoritesOnly ? favoriteIds() : null};
+        favorites: view.favoritesOnly ? ids : null, starred: view.sort === 'best' ? ids : null};
       favorites.setAttribute('aria-pressed', String(view.favoritesOnly));
       favorites.textContent = (view.favoritesOnly ? '★' : '☆') + ' Любими';
       const activeFilters = Object.values(view.filters).filter(value => value != null && value !== '').length;
@@ -368,7 +371,10 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
     const quickFilters = node('div', 'search-quick-filters');
     quickFilters.append(favorites);
     container.append(field, historyPanel, quickFilters, filterPanel, toolbar, selection, results, controls);
-    updateFavorites = () => { if (view.favoritesOnly && container.contains(field)) request(false); };
+    updateFavorites = () => {
+      stars = undefined;
+      if ((view.favoritesOnly || view.sort === 'best') && container.contains(field)) request(false);
+    };
     updateMode = () => { if (container.contains(field)) request(false); };
     request(false);
   }

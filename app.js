@@ -349,7 +349,7 @@ function articleList(articles, editable) {
 const eur = cents => currency.format(cents / 100);
 const discountFormat = new Intl.NumberFormat('bg-BG', {style: 'percent', maximumFractionDigits: 2});
 
-function renderQuote(article, catalog, mode = state.priceMode) {
+function renderQuote(article, catalog, mode = state.priceMode, showUnit = false) {
   const price = priceQuote(article, mode, catalog?.quoteDiscountBps);
   const value = node('div', 'record-price quote-price');
   if (price.regular && (price.regular.amount !== price.amount || price.discountBps != null)) {
@@ -365,7 +365,7 @@ function renderQuote(article, catalog, mode = state.priceMode) {
     value.append(node('small', 'muted price-inactive', price.description));
   } else {
     const descriptionClass = price.description === 'Редовна · с ДДС' ? 'muted quote-gross-regular' : 'muted';
-    value.append(node('strong', 'price', eur(price.amount) + (article.unit === 'бр.' ? ' / бр.' : '')),
+    value.append(node('strong', 'price', eur(price.amount) + (article.unit && (showUnit || article.unit === 'бр.') ? ' / ' + article.unit : '')),
       node('small', descriptionClass, price.description));
   }
   if (price.estimate && price.individual != null) {
@@ -487,7 +487,7 @@ function articlePage(articles, editable, searchOptions) {
     if (specifications || article.subcategory) copy.append(node('small', 'muted row-spec', specifications || article.subcategory));
     if (details) copy.append(node('small', 'muted row-meta', details));
     row.append(copy);
-    row.append(renderQuote(article, catalog));
+    row.append(renderQuote(article, catalog, state.priceMode, searchOptions?.priceQuery));
     if (editable) row.append(button('Редактирай', () => openEditor('articles', article), 'secondary catalog-edit-article'));
     list.append(row);
   }
