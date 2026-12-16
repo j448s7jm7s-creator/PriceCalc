@@ -429,3 +429,6 @@ details[open] > summary::before { transform: rotate(45deg); }
 .favorite-article { flex: none; min-width: 38px; padding: 4px 6px; border-color: transparent; color: var(--muted); background: transparent; font-size: 21px; }
 .favorite-article[aria-pressed="true"], .favorite-filter[aria-pressed="true"] { color: var(--focus); background: var(--tint); }
 .search-quick-filters { margin: 8px 0; }
+
+.catalog-activity { padding-inline: 8px; font-size: .75rem; }
+.catalog-inactive { padding: 2px 6px; border-radius: 5px; background: var(--tint); color: var(--ink); font-size: .75rem; }

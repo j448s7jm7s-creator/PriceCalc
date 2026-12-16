@@ -85,6 +85,7 @@ async function validateRecords(data) {
   for (const catalog of data.catalogs) {
     requireValid(id(catalog.name), 'Каталог без име в резервното копие.');
     requireValid(catalog.quoteDiscountBps == null || validDiscount(catalog.quoteDiscountBps), 'Невалидна каталожна отстъпка.');
+    requireValid(catalog.inactive == null || typeof catalog.inactive === 'boolean', 'Невалиден статус на каталог.');
     catalogs.add(catalog.id);
   }
 

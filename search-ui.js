@@ -21,6 +21,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
   let updateMode;
   let updateFavorites;
   let byId = new Map();
+  let searchableCount = 0;
 
   function advance() {
     if (!ready || active || !pending) return;
@@ -34,6 +35,11 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
     workspace = data;
     byId = new Map(data.articles.map(article => [article.id, article]));
     for (const id of selected) if (!byId.has(id)) selected.delete(id);
+    const inactive = new Set(data.catalogs.filter(catalog => catalog.inactive === true).map(catalog => catalog.id));
+    const catalogs = data.catalogs.filter(catalog => !inactive.has(catalog.id));
+    const articles = data.articles.filter(article => !inactive.has(article.catalogId));
+    searchableCount = articles.length;
+    if (inactive.has(view.filters.catalogId)) delete view.filters.catalogId;
     worker?.terminate();
     ready = false;
     active = undefined;
@@ -65,7 +71,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       if (active || pending) (pending ?? active).finish(null, message);
       else onError(message);
     };
-    current.postMessage({type: 'index', articles: projectArticles(data.articles, data.catalogs), catalogs: data.catalogs});
+    current.postMessage({type: 'index', articles: projectArticles(articles, catalogs), catalogs});
   }
 
   function render(container, data, onReady) {
@@ -267,7 +273,7 @@ export function createSearch({node, button, icon, recent, saveRecent, favoriteId
       }
       priceCount.textContent = response.priceCounts.matched + ' от ' + response.priceCounts.eligible + ' с приложима цена';
       showResults(results, response.ids.map(id => byId.get(id)), {
-        query: view.query, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
+        query: view.query, searchableCount, favoritesOnly: view.favoritesOnly, filtered: Object.values(view.filters).some(value => value != null && value !== ''),
         selected, select(id, checked) {
           if (checked) selected.add(id);
           else selected.delete(id);

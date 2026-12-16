@@ -536,6 +536,8 @@ const search = createSearch({
     if (articles.length) list = articlePage(articles, false, options);
     else if (!state.articles.length) list = empty('catalogs', 'Все още няма артикули',
       'Създай каталог и добави първия си артикул.', actionLink('Към каталозите', 'catalogs'));
+    else if (!options.searchableCount) list = empty('catalogs', 'Няма артикули в активни каталози',
+      'Активирай каталог, за да включиш артикулите му в търсенето.', actionLink('Към каталозите', 'catalogs'));
     else if (options.favoritesOnly) list = empty('search', 'Няма съвпадащи любими артикули',
       'Добави артикул със звездата или промени търсенето.');
     else list = empty('search', 'Няма съвпадения', options.filtered ?
@@ -677,6 +679,24 @@ function renderSupplierSites() {
   screen.append(section);
 }
 
+function catalogActivityButton(catalog, compact = false) {
+  const inactive = catalog.inactive === true;
+  const label = inactive ? 'Активирай' : 'Деактивирай';
+  const control = button(compact ? label : label + ' каталога', async () => {
+    control.disabled = true;
+    try {
+      await saveRecord('catalogs', {inactive: !inactive}, catalog.id);
+      state = await readWorkspace();
+      render();
+    } catch (error) {
+      reportError(error);
+      control.disabled = false;
+    }
+  }, compact ? 'secondary catalog-activity' : 'secondary');
+  control.setAttribute('aria-label', label + ' „' + catalog.name + '“');
+  return control;
+}
+
 function renderCatalogs() {
   const catalog = state.catalogs.find(item => item.id === catalogId);
   if (catalog) {
@@ -685,6 +705,7 @@ function renderCatalogs() {
     const actions = node('div', 'actions');
     actions.append(button('Импорт', () => openImport(catalog.id), 'secondary'),
       button('Отстъпка за каталога', () => openDiscount(null, catalog), 'secondary'),
+      catalogActivityButton(catalog),
       button('Изтрий каталога', () => confirmCatalogDeletion(catalog), 'secondary'),
       button('+ Нов артикул', () => openEditor('articles')));
     const originalPDF = originalKSHPDF(catalog, articles);
@@ -703,6 +724,7 @@ function renderCatalogs() {
       validDiscount(catalog.quoteDiscountBps) && 'Ориентировъчна отстъпка ' +
         discountFormat.format(catalog.quoteDiscountBps / 10000)].filter(Boolean).join(' · ');
     intro(catalog.name, description, actions);
+    if (catalog.inactive === true) screen.append(node('p', 'notice', 'Неактивен каталог · артикулите са скрити от общото търсене.'));
     screen.append(articles.length ? articleList(articles, true) :
       empty('catalogs', 'Каталогът е празен', 'Добави артикул, за да го намираш в общото търсене.'));
     return;
@@ -744,9 +766,11 @@ function renderCatalogs() {
     }
     const count = summary?.count ?? 0;
     meta.append(node('span', 'catalog-count', count + (count === 1 ? ' артикул' : ' артикула')));
+    if (item.inactive === true) meta.append(node('span', 'catalog-inactive', 'Неактивен'));
     label.append(node('span', 'catalog-name', title), meta);
     const controls = node('div', 'catalog-actions');
     controls.append(
+      catalogActivityButton(item, true),
       catalogAction('Преименувай', '✎', () => openEditor('catalogs', item)),
       catalogAction('Изтрий каталога', '🗑︎', () => confirmCatalogDeletion(item)),
     );
